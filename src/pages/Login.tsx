@@ -66,7 +66,7 @@ const Login = () => {
       <Box bg="white" borderRadius="2xl" boxShadow="lg" p={10} w="full" maxW="420px">
         {/* Logo */}
         <Flex justify="center" mb={6}>
-          <Image src={logo} alt="Yvyra" h="90px" objectFit="contain" />
+          <Image src={logo} alt="Yvira" h="90px" objectFit="contain" />
         </Flex>
 
         <Text

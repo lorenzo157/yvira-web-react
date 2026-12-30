@@ -30,7 +30,7 @@ const Header: FC = () => {
         </Button>
       )}
       <Heading color="white" size="lg" fontWeight="light">
-        Yvyra
+        Yvira
       </Heading>
 
       <Spacer />
