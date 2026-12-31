@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   DialogRoot,
   DialogBackdrop,
@@ -19,7 +19,7 @@ interface ConfirmModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   confirmColorScheme?: string;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
 }
 
 // Chakra UI v3 Dialog components accept children at runtime but their TS types are missing it.
@@ -39,6 +39,16 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onConfirm,
 }) => {
   const isRed = confirmColorScheme === "red";
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  const handleConfirm = async () => {
+    setIsConfirming(true);
+    try {
+      await onConfirm();
+    } finally {
+      setIsConfirming(false);
+    }
+  };
 
   return (
     <DialogRoot open={isOpen} onOpenChange={(e: any) => !e.open && onClose()}>
@@ -75,7 +85,10 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
               color="white"
               _hover={{ bg: isRed ? "red.600" : "teal.500" }}
               minW="110px"
-              onClick={onConfirm}
+              onClick={handleConfirm}
+              loading={isConfirming}
+              // While it closes it is still visible: a second click must not repeat the action
+              disabled={!isOpen}
             >
               {confirmLabel}
             </Button>

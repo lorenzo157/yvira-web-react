@@ -1,196 +1,64 @@
-import React, { FC, useEffect, useRef, useState } from "react";
+import { FC, useEffect, useMemo, useState } from "react";
 import { Flex, Grid, GridItem } from "@chakra-ui/react";
-import FiltersHeader from "../components/FiltersHeader/FiltersHeader";
+import { useParams } from "react-router-dom";
+import NeighborhoodSelect from "../components/NeighborhoodSelect/NeighborhoodSelect";
 import { MapComponent } from "../components/Map/MapComponent";
 import MapFilters from "../components/MapFilters/MapFilters";
 import ReportSummary from "../components/ReportSummary/ReportSummary";
 import CenteredText from "../components/CenteredText/CenteredText";
-import { getNeighborhoodDataForMaps, findAllTreesByIdProject } from "../services/ProjectService";
-import { getSimpsonIndexValue } from "../helpers/getSimpsonIndexValue";
-import { useParams } from "react-router-dom";
-import { MapRef } from "../types/Map";
+import { getMapCenter } from "../helpers/getMapCenter";
+import { getNeighborhoodSummaries } from "../helpers/getNeighborhoodSummaries";
 import { useFetchTrees } from "../hooks/useFetchTrees";
-import { Neighborhood } from "../types/Neighborhood";
-import { Tree } from "../types/Tree";
-import { Coordinate } from "../types/Location/Coordinate";
-import { LatLngTuple } from "leaflet";
+import { useProjectNeighborhoods } from "../hooks/useProjectNeighborhoods";
 
 const NeighborhoodLayout: FC = () => {
-  const [mapCenter, setMapCenter] = useState<LatLngTuple>();
-  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>();
-  const [isLoadingCoordinates, setIsLoadingCoordinates] = useState<boolean>(true);
-  const [selectedNeighborhoodID, setSelectedNeighborhoodID] = useState<string | undefined>(
-    undefined,
-  );
   const { idProject } = useParams<{ idProject: string }>();
-  const mapRef = useRef<MapRef>(null);
+  const { neighborhoods, loading: isLoadingNeighborhoods } = useProjectNeighborhoods(idProject);
   const {
+    trees,
+    hasActiveFilters,
+    loading: isLoadingTrees,
     applyFilters,
-    filteredTotals,
-    activeFilters,
-    trees: hookFilteredTrees,
   } = useFetchTrees(idProject);
-  const hasActiveFilters = Object.values(activeFilters).some((v) => v.length > 0);
-
-  const computePredominantSpecies = (neighborhoodTrees: Tree[]): string => {
-    if (neighborhoodTrees.length === 0) return "N/A";
-    const counts: Record<string, number> = {};
-    neighborhoodTrees.forEach((t) => {
-      if (t.treeTypeName) counts[t.treeTypeName] = (counts[t.treeTypeName] || 0) + 1;
-    });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "N/A";
-  };
-
-  const computePredominantRisk = (neighborhoodTrees: Tree[]): number | string => {
-    if (neighborhoodTrees.length === 0) return "N/A";
-    const counts: Record<number, number> = {};
-    neighborhoodTrees.forEach((t) => {
-      counts[t.risk] = (counts[t.risk] || 0) + 1;
-    });
-    return Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0);
-  };
-
-  const applyFiltersWithNeighborhoods = (filters: Record<string, string[]>) => {
-    const selectedIds =
-      neighborhoods
-        ?.filter((n) => selectedOptions.includes(n.neighborhoodName))
-        .map((n) => n.idNeighborhood) ?? [];
-    applyFilters(filters, selectedIds);
-  };
-
-  const [trees, setTrees] = useState<any[]>([]);
-  const [filteredTrees, setFilteredTrees] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [showTrees, setShowTrees] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
 
-  const [options, setOptions] = useState<string[]>([]);
+  const options = useMemo(() => neighborhoods.map((n) => n.neighborhoodName), [neighborhoods]);
 
-  useEffect(() => {
-    const loadAllTrees = async () => {
-      if (!idProject) return;
-      setLoading(true);
-      try {
-        const allTrees = await findAllTreesByIdProject(Number(idProject));
-        setTrees(allTrees);
-      } catch (error) {
-        console.error("Error fetching all trees:", error);
-        setTrees([]);
-      } finally {
-        setLoading(false);
-      }
-    };
+  useEffect(() => setSelectedOptions(options), [options]);
 
-    const loadNeighborhoodData = async () => {
-      if (!idProject) return;
-      setIsLoadingCoordinates(true);
-      try {
-        const response = await getNeighborhoodDataForMaps(Number(idProject));
-
-        if (Array.isArray(response)) {
-          const formattedNeighborhoods: Neighborhood[] = response.map(
-            (neighborhood: Neighborhood) => ({
-              idNeighborhood: neighborhood.idNeighborhood,
-              neighborhoodName: neighborhood.neighborhoodName,
-              coordinates: neighborhood.coordinates.map((coord: Coordinate) => ({
-                latitude: Number(coord.latitude),
-                longitude: Number(coord.longitude),
-              })),
-              color: neighborhood.color || "#1A865F",
-              additionalInfo: neighborhood.additionalInfo,
-              filterInfo: neighborhood.filterInfo || undefined,
-            }),
-          );
-          setNeighborhoods(formattedNeighborhoods);
-          const center = calcularCentroCoordenadas(formattedNeighborhoods);
-          setMapCenter(center);
-        } else {
-          setNeighborhoods([]);
-        }
-      } catch (error) {
-        console.error("Error fetching neighborhood data for maps:", error);
-        setNeighborhoods([]);
-      } finally {
-        setIsLoadingCoordinates(false);
-      }
-    };
-    loadAllTrees();
-    loadNeighborhoodData();
-  }, [idProject]);
-
-  useEffect(() => {
-    if (neighborhoods && neighborhoods.length > 0) {
-      const formattedOptions = neighborhoods.map((n) => n.neighborhoodName);
-      setSelectedOptions(formattedOptions);
-      setOptions(formattedOptions);
-    }
-  }, [neighborhoods]);
-
-  useEffect(() => {
-    const filtered = trees.filter(
-      (tree) => selectedOptions.length === 0 || selectedOptions.includes(tree.neighborhoodName),
-    );
-    setFilteredTrees(filtered);
-  }, [trees, selectedOptions]);
-
-  const visibleNeighborhoods = neighborhoods?.filter((n) =>
-    selectedOptions.some(
-      (sel) => sel.toLowerCase().trim() === n.neighborhoodName.toLowerCase().trim(),
-    ),
+  const visibleNeighborhoods = useMemo(
+    () => neighborhoods.filter((n) => selectedOptions.includes(n.neighborhoodName)),
+    [neighborhoods, selectedOptions],
+  );
+  const visibleTrees = useMemo(() => {
+    const ids = new Set(visibleNeighborhoods.map((n) => n.idNeighborhood));
+    return trees.filter((tree) => tree.idNeighborhood && ids.has(tree.idNeighborhood));
+  }, [trees, visibleNeighborhoods]);
+  const summaries = useMemo(
+    () => getNeighborhoodSummaries(visibleNeighborhoods, visibleTrees),
+    [visibleNeighborhoods, visibleTrees],
   );
 
-  const calcularCentroCoordenadas = (
-    neighborhoods: Neighborhood[],
-    fallback: LatLngTuple = [-34.6989, -64.7597], // centro AR
-  ): LatLngTuple => {
-    const coords = neighborhoods
-      .flatMap((neighborhood) => neighborhood.coordinates)
-      .filter((c) => typeof c.latitude === "number" && typeof c.longitude === "number");
-    if (coords.length === 0) return fallback;
-
-    const sum = coords.reduce(
-      (acc, c) => ({ lat: acc.lat + c.latitude, lng: acc.lng + c.longitude }),
-      { lat: 0, lng: 0 },
+  if (isLoadingNeighborhoods) {
+    return (
+      <Flex h="60vh" bgColor="#EFF2F9">
+        <CenteredText text="Cargando mapa..." />
+      </Flex>
     );
+  }
 
-    return [sum.lat / coords.length, sum.lng / coords.length];
-  };
-
-  // Keep same order as selectedOptions so index-based mapping in ReportSummary aligns
-  const selectedNeighborhoodData = selectedOptions
-    .map((name) => neighborhoods?.find((n) => n.neighborhoodName === name))
-    .filter((n): n is NonNullable<typeof n> => n != null);
-
-  const totalTreesCount = selectedNeighborhoodData.map(
-    (n) => n.additionalInfo?.totalTreesCount ?? 0,
-  );
-
-  const predominantSpecies = selectedOptions.map((name, index) => {
-    if (!hasActiveFilters)
-      return selectedNeighborhoodData[index]?.additionalInfo?.predominantSpecies ?? "N/A";
-    return computePredominantSpecies(hookFilteredTrees.filter((t) => t.neighborhoodName === name));
-  });
-
-  const predominantRisk = selectedOptions.map((name, index) => {
-    if (!hasActiveFilters)
-      return selectedNeighborhoodData[index]?.additionalInfo?.predominantRisk ?? "N/A";
-    return computePredominantRisk(hookFilteredTrees.filter((t) => t.neighborhoodName === name));
-  });
-
-  const simpsonIndex = selectedOptions.map((_name, index) => {
-    if (!hasActiveFilters)
-      return (selectedNeighborhoodData[index]?.additionalInfo?.simpsonIndex ?? 0).toFixed(2);
-    const idNeighborhood = selectedNeighborhoodData[index]?.idNeighborhood;
-    const value = getSimpsonIndexValue(hookFilteredTrees, idNeighborhood);
-    return value.toFixed(2);
-  });
+  if (neighborhoods.length === 0) {
+    return (
+      <Flex h="60vh" bgColor="#EFF2F9">
+        <CenteredText text="Este proyecto no tiene barrios para mostrar. Primero hay que generar sus unidades de trabajo." />
+      </Flex>
+    );
+  }
 
   return (
-    <Flex h="100vh" bgColor="#EFF2F9" flexDir="column">
-      <FiltersHeader
-        showNeighborhoodSelect
-        selectedNeighborhoodId={selectedNeighborhoodID ? Number(selectedNeighborhoodID) : undefined}
-        onNeighborhoodSelect={(id) => setSelectedNeighborhoodID(id?.toString())}
+    <Flex h={{ base: "auto", lg: "100vh" }} bgColor="#EFF2F9" flexDir="column">
+      <NeighborhoodSelect
         showTrees={showTrees}
         setShowTrees={setShowTrees}
         options={options}
@@ -198,54 +66,44 @@ const NeighborhoodLayout: FC = () => {
         setSelectedOptions={setSelectedOptions}
       />
 
-      <Grid h="100%" columnGap={6} templateColumns="2fr 1fr" px="6" pb="10" overflow="hidden">
-        <GridItem w="100%" h="100%">
-          {isLoadingCoordinates ? (
-            <CenteredText text="Cargando información del barrio..." />
-          ) : (
-            <MapComponent
-              center={mapCenter}
-              trees={showTrees ? filteredTrees : []}
-              selectedNeighborhood={undefined}
-              neighborhoods={visibleNeighborhoods}
-              showPopup={true}
-              zoom={14}
-              mapRef={mapRef}
-            />
-          )}
+      <Grid
+        flex={1}
+        minH={0}
+        gap={6}
+        templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 2fr) minmax(0, 1fr)" }}
+        px={{ base: 4, lg: 6 }}
+        pb="10"
+        overflow={{ base: "visible", lg: "hidden" }}
+      >
+        <GridItem h={{ base: "60vh", lg: "100%" }} minH={0}>
+          <MapComponent
+            center={getMapCenter(neighborhoods.flatMap((n) => n.coordinates))}
+            trees={showTrees ? visibleTrees : []}
+            neighborhoods={visibleNeighborhoods}
+            showPopup={true}
+            zoom={14}
+          />
         </GridItem>
 
-        <GridItem w="100%" h="100%" overflow="hidden">
-          <Grid h="100%" gap={4} flexDir="column" overflow="auto" templateRows="auto 1fr">
-            <MapFilters
-              idProject={Number(idProject)}
-              map={mapRef.current ?? undefined}
-              onApplyFilters={applyFiltersWithNeighborhoods}
-            />
+        <GridItem
+          h={{ base: "auto", lg: "100%" }}
+          minH={0}
+          overflowY={{ base: "visible", lg: "auto" }}
+          display="flex"
+          flexDir="column"
+          gap={4}
+        >
+          <MapFilters idProject={Number(idProject)} onApplyFilters={applyFilters} />
 
-            {loading ? (
-              <CenteredText text="Cargando información del barrio..." />
-            ) : selectedOptions.length === 0 ? (
-              <CenteredText text="Selecciona al menos un barrio" />
-            ) : (
-              <ReportSummary
-                name={`Barrios: ${selectedOptions.join(" | ")}`}
-                selectedNeighborhoods={selectedOptions}
-                predominantSpecies={predominantSpecies}
-                simpsonIndex={simpsonIndex}
-                predominantRisk={predominantRisk}
-                totalTreesCount={totalTreesCount}
-                filteredTotals={
-                  selectedNeighborhoodData?.map((n) => ({
-                    idNeighborhood: n.idNeighborhood,
-                    treeQtyFiltered:
-                      filteredTotals.find((f) => f.idNeighborhood === n.idNeighborhood)
-                        ?.treeQtyFiltered ?? 0,
-                  })) ?? []
-                }
-              />
-            )}
-          </Grid>
+          {isLoadingTrees ? (
+            <CenteredText text="Cargando información del barrio..." />
+          ) : (
+            <ReportSummary
+              name={`Barrios: ${selectedOptions.join(" | ")}`}
+              summaries={summaries}
+              hasActiveFilters={hasActiveFilters}
+            />
+          )}
         </GridItem>
       </Grid>
     </Flex>

@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Box,
   Button,
   FieldRoot,
-  FieldLabel,
   Input,
   NativeSelectRoot,
   NativeSelectField,
@@ -21,13 +20,13 @@ import {
   getAllNeighborhoods,
   deleteNeighborhood,
 } from "../services/UserService";
+import FormLabel from "../components/FormLabel/FormLabel";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
 import { toaster } from "../utils/toaster";
 import ConfirmModal from "../components/ConfirmModal/ConfirmModal";
 import { Coordinate } from "../types/Location/Coordinate";
 import { MapComponent } from "../components/Map/MapComponent";
 import { Neighborhood } from "../types/Neighborhood";
-
-const FL = FieldLabel as any;
 
 export default function ManageNeighborhood() {
   const [coordinates, setCoordinates] = useState<Coordinate[]>([]);
@@ -37,7 +36,6 @@ export default function ManageNeighborhood() {
   const [city, setCiudad] = useState<string>("");
   const [neighborhoodName, setNeighborhoodName] = useState("");
   const [numBlocksInNeighborhood, setNumBlocksInNeighborhood] = useState<number | null>(null);
-  const mapRef = useRef(null);
   /** Full neighborhood list with coordinates — always shown on map */
   const [mapNeighborhoods, setMapNeighborhoods] = useState<Neighborhood[]>([]);
   const [neighborhoodToDelete, setNeighborhoodToDelete] = useState<{
@@ -136,13 +134,13 @@ export default function ManageNeighborhood() {
   };
 
   const handleSave = async () => {
-    if (!neighborhoodName || !city || !province || coordinates.length < 3) {
+    if (!neighborhoodName.trim() || !city || !province || coordinates.length < 3) {
       toaster.create({
         title: "Error",
         description:
           coordinates.length < 3
-            ? "Agrega al menos 3 puntos en el mapa para definir el límite del barrio."
-            : "Por favor, completa todos los campos.",
+            ? "Marque al menos 3 puntos en el mapa para definir el límite del barrio."
+            : "Complete los campos marcados con *",
         type: "error",
         duration: 3000,
       });
@@ -186,12 +184,12 @@ export default function ManageNeighborhood() {
       setCoordinates([]);
       setNumBlocksInNeighborhood(null);
       await refreshMapNeighborhoods();
-    } catch {
+    } catch (error) {
       toaster.create({
-        title: "Error",
-        description: "Hubo un error al guardar el barrio.",
+        title: "No se guardó el barrio",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
         type: "error",
-        duration: 3000,
+        duration: 8000,
       });
     }
   };
@@ -208,15 +206,13 @@ export default function ManageNeighborhood() {
         duration: 3000,
       });
       await refreshMapNeighborhoods();
-    } catch {
+    } catch (error) {
       toaster.create({
-        title: "Error",
-        description: "No se pudo eliminar el barrio.",
+        title: "No se eliminó el barrio",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
         type: "error",
-        duration: 3000,
+        duration: 8000,
       });
-    } finally {
-      setNeighborhoodToDelete(null);
     }
   };
 
@@ -252,8 +248,8 @@ export default function ManageNeighborhood() {
             <VStack gap={4} align="stretch">
               {/* Row 1: Nombre + Cant. Manzanas */}
               <HStack gap={4} wrap="wrap">
-                <FieldRoot w={{ base: "100%", md: "48%" }}>
-                  <FL>Nombre de Barrio</FL>
+                <FieldRoot required w={{ base: "100%", md: "48%" }}>
+                  <FormLabel>Nombre de Barrio</FormLabel>
                   <Input
                     type="text"
                     placeholder="Ingrese el nombre del barrio"
@@ -261,8 +257,8 @@ export default function ManageNeighborhood() {
                     onChange={(e) => setNeighborhoodName(e.target.value)}
                   />
                 </FieldRoot>
-                <FieldRoot w={{ base: "100%", md: "48%" }}>
-                  <FL>Cant. de Manzanas</FL>
+                <FieldRoot required w={{ base: "100%", md: "48%" }}>
+                  <FormLabel>Cant. de Manzanas</FormLabel>
                   <Input
                     type="number"
                     placeholder="Cantidad de manzanas"
@@ -276,8 +272,8 @@ export default function ManageNeighborhood() {
 
               {/* Row 2: Provincia + Ciudad */}
               <HStack gap={4} wrap="wrap">
-                <FieldRoot w={{ base: "100%", md: "48%" }}>
-                  <FL>Provincia</FL>
+                <FieldRoot required w={{ base: "100%", md: "48%" }}>
+                  <FormLabel>Provincia</FormLabel>
                   <NativeSelectRoot>
                     <NativeSelectField
                       placeholder="Selecciona una provincia"
@@ -295,8 +291,8 @@ export default function ManageNeighborhood() {
                     </NativeSelectField>
                   </NativeSelectRoot>
                 </FieldRoot>
-                <FieldRoot w={{ base: "100%", md: "48%" }}>
-                  <FL>Ciudad</FL>
+                <FieldRoot required w={{ base: "100%", md: "48%" }}>
+                  <FormLabel>Ciudad</FormLabel>
                   <NativeSelectRoot disabled={!province}>
                     <NativeSelectField
                       placeholder="Selecciona una ciudad"
@@ -358,7 +354,7 @@ export default function ManageNeighborhood() {
                   </>
                 )}
               </Text>
-              <HStack>
+              <HStack wrap="wrap">
                 <Button
                   size="sm"
                   minW="150px"
@@ -388,15 +384,12 @@ export default function ManageNeighborhood() {
               </HStack>
             </HStack>
 
-            <Box h="100vh" borderRadius="md" overflow="hidden">
+            <Box h={{ base: "60vh", lg: "100vh" }} borderRadius="md" overflow="hidden">
               <MapComponent
-                mapRef={mapRef}
                 center={[-31.6333, -60.7]}
                 zoom={13}
                 neighborhoods={mapNeighborhoods}
-                selectableNeighborhoods={false}
                 showTrees={false}
-                showMarkers={false}
                 showPopup={true}
                 onMapClick={handleMapClick}
                 drawnCoordinates={coordinates}
@@ -542,18 +535,6 @@ export default function ManageNeighborhood() {
                           )}
                         </HStack>
                         <HStack flexShrink={0} onClick={(e) => e.stopPropagation()}>
-                          <Button
-                            size="sm"
-                            minW="80px"
-                            bg="white"
-                            color="blue.600"
-                            border="1px solid"
-                            borderColor="blue.300"
-                            _hover={{ bg: "blue.50" }}
-                            disabled
-                          >
-                            Editar
-                          </Button>
                           <Button
                             size="sm"
                             minW="90px"

@@ -6,18 +6,24 @@ import { FaEye, FaEyeSlash, FaUserAlt } from "react-icons/fa";
 import logo from "../assets/logo_yvira.png";
 import api from "../api/axiosInstance";
 
+// Inspectors only use the mobile app
+const INSPECTOR = "inspector";
+
 const Login = () => {
-  const { login } = useAuth();
+  const { user, login, logout } = useAuth();
   const navigate = useNavigate();
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
 
   useEffect(() => {
     const checkSession = async () => {
       try {
-        const { data } = await api.get<{ authenticated: boolean }>("/auth/check");
-        if (data.authenticated) {
-          navigate("/home", { replace: true });
-        }
+        const { data } = await api.get<{ authenticated: boolean; roleName?: string }>(
+          "/auth/check",
+        );
+        if (!data.authenticated || data.roleName === INSPECTOR) return;
+        // Without the data of the user (it is saved in the browser) the other pages don't know their role
+        if (user) navigate("/home", { replace: true });
+        else await logout?.();
       } catch {
         // no active session, stay on login
       }
@@ -38,7 +44,8 @@ const Login = () => {
       setIsLoggingIn(true);
       setError("");
       const loggedUser = await login?.(email, password);
-      if (loggedUser?.roleName === "Inspector") {
+      if (loggedUser?.roleName === INSPECTOR) {
+        await logout?.();
         setError("Acceso no permitido para rol de usuario Inspector.");
         setIsLoggingIn(false);
         return;
@@ -51,6 +58,8 @@ const Login = () => {
       const serverMessage = error?.response?.data?.error?.message ?? error?.response?.data?.message;
       if (status === 401 || serverMessage === "Invalid credentials") {
         errorMessage = "Credenciales incorrectas.";
+      } else if (status === 429) {
+        errorMessage = serverMessage;
       } else if (!status || error?.code === "ERR_NETWORK") {
         errorMessage = "No se pudo conectar con el servidor.";
       } else {
@@ -133,18 +142,6 @@ const Login = () => {
                 {showPassword ? <FaEyeSlash /> : <FaEye />}
               </Box>
             </Box>
-
-            {/* Forgot password */}
-            {/* <Text
-              textAlign="right"
-              fontSize="sm"
-              color="teal.500"
-              cursor="pointer"
-              _hover={{ textDecoration: "underline" }}
-              onClick={() => navigate(Pages.PasswordReset)}
-            >
-              ¿Olvidaste tu contraseña?
-            </Text> */}
 
             {/* Submit */}
             <Button

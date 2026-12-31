@@ -1,5 +1,5 @@
-import { Map, LeafletMouseEvent, LatLngTuple } from "leaflet";
-import { FC, Ref } from "react";
+import { LeafletMouseEvent, LatLngTuple } from "leaflet";
+import { FC } from "react";
 import {
   MapContainer,
   Polygon,
@@ -16,25 +16,17 @@ import { Tree } from "../../types/Tree";
 import { Coordinate } from "../../types/Location/Coordinate";
 import TreeMarker from "./TreeMarker";
 import ChangeView from "./ChangeView";
-import { getNeighborhoodColor } from "./utils";
-import { City } from "../../types/User";
+import { NeighborhoodColor } from "../../types/Map";
+import { riskWithLevel } from "../../utils/riskLevel";
 import { Flex, Text } from "@chakra-ui/react";
 
 interface Props {
-  city?: City;
   center?: LatLngTuple;
-  mapRef?: Ref<Map>;
   neighborhoods?: Neighborhood[];
   trees?: Tree[];
   showTrees?: boolean;
-  showMarkers?: boolean;
   selectedTree?: Tree;
   onTreeSelect?: (tree: Tree) => void;
-  selectedNeighborhood?: Neighborhood;
-  selectedNeighborhoodID?: string;
-  setNeighborhoodSelected?: (neigh?: Neighborhood) => void;
-  setSelectedNeighborhoodID?: (id: string) => void;
-  selectableNeighborhoods?: boolean;
   showPopup?: boolean;
   zoom?: number;
   /** Called when the user clicks the map (used to add boundary nodes) */
@@ -84,44 +76,28 @@ const MapClickHandler: FC<{ onMapClick: (lat: number, lng: number) => void }> = 
 };
 
 export const MapComponent: FC<Props> = ({
-  city,
-  mapRef,
   center,
   neighborhoods = [],
   trees = [],
   showTrees = true,
-  showMarkers = true,
   selectedTree,
   onTreeSelect,
-  selectedNeighborhoodID,
-  setNeighborhoodSelected,
-  setSelectedNeighborhoodID,
-  selectableNeighborhoods = false,
   showPopup = false,
   zoom = 13,
   onMapClick,
   drawnCoordinates = [],
 }) => {
-  const indices = neighborhoods
-    .map((n) => ({
-      simpson: Number(n.additionalInfo?.simpsonIndex),
-      count: Number(n.additionalInfo?.totalTreesCount),
-    }))
-    .filter((n) => typeof n.simpson === "number" && typeof n.count === "number");
+  const indices = neighborhoods.map((n) => ({
+    simpson: n.additionalInfo?.simpsonIndex ?? 0,
+    count: n.additionalInfo?.totalTreesCount ?? 0,
+  }));
 
-  const totalTrees = indices.reduce((sum, item) => sum + item?.count, 0);
+  const totalTrees = indices.reduce((sum, item) => sum + item.count, 0);
 
-  const simpsonCity = indices.reduce(
-    (sum, item) => sum + (item?.simpson * item?.count) / totalTrees,
-    0,
-  );
-
-  const handlePolygonClick = (_e: LeafletMouseEvent, index: number) => {
-    if (!selectableNeighborhoods) return;
-    const selected = neighborhoods[index];
-    setNeighborhoodSelected?.(selected);
-    setSelectedNeighborhoodID?.(String(selected.idNeighborhood));
-  };
+  const simpsonCity =
+    totalTrees > 0
+      ? indices.reduce((sum, item) => sum + item.simpson * item.count, 0) / totalTrees
+      : 0;
 
   const handleMouseOver = (e: LeafletMouseEvent) => {
     e.target.openPopup();
@@ -142,13 +118,17 @@ export const MapComponent: FC<Props> = ({
 
   return (
     <MapContainer
-      ref={mapRef}
       center={resolvedCenter}
       zoom={zoom}
       style={{ height: "100%", width: "100%" }}
+      // One drawing for all the trees instead of an element for each one: with thousands it is much faster
+      preferCanvas
     >
-      <ChangeView city={city} selectedTree={selectedTree} />
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      <ChangeView selectedTree={selectedTree} />
+      <TileLayer
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      />
 
       {onMapClick && <MapClickHandler onMapClick={onMapClick} />}
 
@@ -180,7 +160,7 @@ export const MapComponent: FC<Props> = ({
         </CircleMarker>
       ))}
 
-      {neighborhoods.map((neighborhood, index) => {
+      {neighborhoods.map((neighborhood) => {
         const coords = parseCoordinates(neighborhood.coordinates || []);
         if (coords.length < 3) return null;
         const centerPos = getPolygonCenter(coords);
@@ -190,13 +170,12 @@ export const MapComponent: FC<Props> = ({
             key={neighborhood.idNeighborhood}
             positions={coords}
             eventHandlers={{
-              click: (e) => handlePolygonClick(e, index),
               mouseover: handleMouseOver,
               mouseout: handleMouseOut,
             }}
             pathOptions={{
-              fillColor: neighborhood.color ?? getNeighborhoodColor(index, selectedNeighborhoodID),
-              color: neighborhood.color ?? getNeighborhoodColor(index, selectedNeighborhoodID),
+              fillColor: neighborhood.color ?? NeighborhoodColor.NotSelected,
+              color: neighborhood.color ?? NeighborhoodColor.NotSelected,
             }}
           >
             {typeof neighborhood.filterInfo?.percentage === "number" && (
@@ -284,7 +263,7 @@ export const MapComponent: FC<Props> = ({
                       {neighborhood.additionalInfo.predominantRisk != null && (
                         <Text fontSize="sm" style={{ padding: 0, margin: 0 }}>
                           <strong>Riesgo predominante:</strong>{" "}
-                          {neighborhood.additionalInfo.predominantRisk}
+                          {riskWithLevel(neighborhood.additionalInfo.predominantRisk)}
                         </Text>
                       )}
                       <Text fontSize="sm" style={{ padding: 0, margin: 0 }}>
@@ -293,7 +272,7 @@ export const MapComponent: FC<Props> = ({
                       {neighborhood.additionalInfo.simpsonIndex != null && (
                         <Text fontSize="sm" style={{ padding: 0, margin: 0 }}>
                           <strong>Simpson barrio:</strong>{" "}
-                          {neighborhood.additionalInfo.simpsonIndex}
+                          {neighborhood.additionalInfo.simpsonIndex.toFixed(2)}
                         </Text>
                       )}
                     </Flex>
@@ -305,16 +284,14 @@ export const MapComponent: FC<Props> = ({
         );
       })}
       {showTrees &&
-        trees.map((tree) =>
-          showMarkers ? (
-            <TreeMarker
-              key={tree.idTree}
-              tree={tree}
-              isSelected={selectedTree?.idTree === tree.idTree}
-              onClick={() => onTreeSelect?.(tree)}
-            />
-          ) : null,
-        )}
+        trees.map((tree) => (
+          <TreeMarker
+            key={tree.idTree}
+            tree={tree}
+            isSelected={selectedTree?.idTree === tree.idTree}
+            onSelect={onTreeSelect}
+          />
+        ))}
     </MapContainer>
   );
 };

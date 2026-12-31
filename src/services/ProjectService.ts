@@ -42,17 +42,6 @@ export const updateProjectById = async (idProjects: number, updatedData: object)
   }
 };
 
-export const getIdUserByIdProject = async (idProject: string) => {
-  try {
-    // Realizar la petición para obtener el usuario según el idproject
-    const response = await api.get(`/project/${idProject}/user`);
-    return response.data;
-  } catch (error) {
-    console.error("Error creating project:", error);
-    throw error;
-  }
-};
-
 export const getAllProjectsCreatedByUser = async (): Promise<Project[]> => {
   try {
     const response = await api.get(`/project/createdproject`);

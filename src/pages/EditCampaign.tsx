@@ -23,7 +23,31 @@ import {
 } from "@chakra-ui/react";
 import { toaster } from "../utils/toaster";
 import ConfirmModal from "../components/ConfirmModal/ConfirmModal";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
 import "./Style.css";
+
+const INTERVENCIONES = [
+  { label: "Poda (Formación)", key: "pruningTraining" },
+  { label: "Poda (Sanitaria)", key: "pruningSanitary" },
+  { label: "Poda (Reducción de altura)", key: "pruningHeightReduction" },
+  { label: "Poda (Raleo de ramas)", key: "pruningBranchThinning" },
+  { label: "Poda (Despeje de señalética)", key: "pruningSignClearing" },
+  { label: "Poda (Despeje de conductores eléctricos)", key: "pruningPowerLineClearing" },
+  { label: "Poda (Radicular + uso de deflectores)", key: "pruningRootDeflectors" },
+  { label: "Cableado", key: "cabling" },
+  { label: "Restringir acceso", key: "restrictAccess" },
+  { label: "Mover el blanco", key: "moveTarget" },
+  { label: "Sujeción", key: "fastening" },
+  { label: "Apuntalamiento", key: "propping" },
+  { label: "Aumentos de superficie permeable", key: "permeableSurfaceIncreases" },
+  { label: "Fertilizaciones", key: "fertilizations" },
+  { label: "Descompresión", key: "descompression" },
+  { label: "Drenajes", key: "drains" },
+  { label: "Extracciones", key: "extractions" },
+  { label: "Plantaciones", key: "plantations" },
+  { label: "Aperturas de cazuela", key: "openingsPot" },
+  { label: "Inspecciones avanzadas", key: "advancedInspections" },
+];
 
 const EditCampaign: React.FC = () => {
   const { idCampaign } = useParams<{ idCampaign: string }>();
@@ -31,12 +55,14 @@ const EditCampaign: React.FC = () => {
   const location = useLocation();
   const idUnitWork: number = location.state?.idUnitWork;
   const [campaignData, setCampaignData] = useState<ReadUnitWorkDto | null>(null);
-  const [updateCampaignValues, setUpdateCampaignValues] = useState<Record<string, number>>({});
+  // As text, to be able to write a "-" before the number (it corrects what was loaded by mistake)
+  const [newValues, setNewValues] = useState<Record<string, string>>({});
   const [campaignDescription, setCampaignDescription] = useState("");
   const [remainWork, setRemainWork] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -48,7 +74,6 @@ const EditCampaign: React.FC = () => {
         ]);
         setCampaignData(data);
         setCampaignDescription(data.campaignDescription ?? "");
-        setUpdateCampaignValues(Object.keys(data).reduce((acc, key) => ({ ...acc, [key]: 0 }), {}));
         setRemainWork(remain ?? {});
       } catch (err) {
         setError("Error al obtener los datos de la campaña.");
@@ -61,19 +86,29 @@ const EditCampaign: React.FC = () => {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setUpdateCampaignValues((prev) => ({ ...prev, [name]: Number(value) || 0 }));
+    setNewValues((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSave = async () => {
+    setIsSaving(true);
     try {
       await patchCampaign(Number(idCampaign), {
-        ...updateCampaignValues,
+        ...Object.fromEntries(
+          INTERVENCIONES.map(({ key }) => [key, Number(newValues[key]) || 0] as const),
+        ),
         campaignDescription,
       });
       toaster.create({ title: "Modificación guardada", type: "success", duration: 3000 });
       navigate(-1);
     } catch (error) {
-      toaster.create({ title: "Error al modificar", type: "error", duration: 3000 });
+      toaster.create({
+        title: "Error al modificar",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+        type: "error",
+        duration: 6000,
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -83,7 +118,12 @@ const EditCampaign: React.FC = () => {
       toaster.create({ title: "Campaña eliminada", type: "success", duration: 3000 });
       navigate(-1);
     } catch (error) {
-      toaster.create({ title: "Error al eliminar", type: "error", duration: 3000 });
+      toaster.create({
+        title: "Error al eliminar",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+        type: "error",
+        duration: 8000,
+      });
     } finally {
       setIsModalOpen(false);
     }
@@ -105,31 +145,8 @@ const EditCampaign: React.FC = () => {
       </Box>
     );
 
-  const intervenciones = [
-    { label: "Poda (Formación)", key: "pruningTraining" },
-    { label: "Poda (Sanitaria)", key: "pruningSanitary" },
-    { label: "Poda (Reducción de altura)", key: "pruningHeightReduction" },
-    { label: "Poda (Raleo de ramas)", key: "pruningBranchThinning" },
-    { label: "Poda (Despeje de señalética)", key: "pruningSignClearing" },
-    { label: "Poda (Despeje de conductores eléctricos)", key: "pruningPowerLineClearing" },
-    { label: "Poda (Radicular + uso de deflectores)", key: "pruningRootDeflectors" },
-    { label: "Cableado", key: "cabling" },
-    { label: "Restringir acceso", key: "restrictAccess" },
-    { label: "Mover el blanco", key: "moveTarget" },
-    { label: "Sujeción", key: "fastening" },
-    { label: "Apuntalamiento", key: "propping" },
-    { label: "Aumentos de superficie permeable", key: "permeableSurfaceIncreases" },
-    { label: "Fertilizaciones", key: "fertilizations" },
-    { label: "Descompresión", key: "descompression" },
-    { label: "Drenajes", key: "drains" },
-    { label: "Extracciones", key: "extractions" },
-    { label: "Plantaciones", key: "plantations" },
-    { label: "Aperturas de cazuela", key: "openingsPot" },
-    { label: "Inspecciones avanzadas", key: "advancedInspections" },
-  ];
-
   return (
-    <Box minH="100vh" bg="#EFF2F9" p={6}>
+    <Box minH="100vh" bg="#EFF2F9" p={{ base: 3, md: 6 }}>
       <Box maxW="1000px" mx="auto">
         <Heading as="h1" size="xl" textAlign="center" color="teal.600" fontFamily="Raleway" mb={8}>
           Editar Campaña
@@ -230,9 +247,9 @@ const EditCampaign: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {intervenciones.map(({ label, key }, i) => {
+                {INTERVENCIONES.map(({ label, key }, i) => {
                   const current = Number(campaignData?.[key as keyof ReadUnitWorkDto]) || 0;
-                  const added = Number(updateCampaignValues[key]) || 0;
+                  const added = Number(newValues[key]) || 0;
                   return (
                     <TableRow key={key} bg={i % 2 === 0 ? "white" : "gray.50"}>
                       <TableCell fontWeight="medium" fontSize="sm" color="gray.700" pl={6} py={2.5}>
@@ -245,7 +262,8 @@ const EditCampaign: React.FC = () => {
                         <Input
                           type="number"
                           name={key}
-                          value={updateCampaignValues[key] || 0}
+                          value={newValues[key] ?? ""}
+                          placeholder="0"
                           onChange={handleInputChange}
                           size="sm"
                           w="80px"
@@ -289,7 +307,7 @@ const EditCampaign: React.FC = () => {
         </Box>
 
         {/* Action buttons */}
-        <Flex justify="flex-end" gap={3}>
+        <Flex justify="flex-end" gap={3} wrap="wrap">
           <Button
             fontFamily="Raleway"
             bg="red.50"
@@ -323,6 +341,7 @@ const EditCampaign: React.FC = () => {
             px={6}
             minW="140px"
             onClick={handleSave}
+            loading={isSaving}
           >
             Guardar cambios
           </Button>

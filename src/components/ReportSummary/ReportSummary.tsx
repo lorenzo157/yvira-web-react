@@ -1,19 +1,13 @@
 import { Badge, Box, Flex, Separator, Text } from "@chakra-ui/react";
 import { FC } from "react";
-
-interface FilteredTotal {
-  idNeighborhood: number;
-  treeQtyFiltered: number;
-}
+import { sumBy } from "lodash";
+import { NeighborhoodSummary } from "../../helpers/getNeighborhoodSummaries";
+import { riskWithLevel } from "../../utils/riskLevel";
 
 interface Props {
   name?: string;
-  selectedNeighborhoods?: string[];
-  predominantSpecies?: string[];
-  simpsonIndex?: string[];
-  predominantRisk?: (number | string)[];
-  totalTreesCount?: number[];
-  filteredTotals?: FilteredTotal[];
+  summaries: NeighborhoodSummary[];
+  hasActiveFilters: boolean;
 }
 
 const SectionTitle: FC<{ label: string }> = ({ label }) => (
@@ -55,39 +49,15 @@ const Section: FC<{ title: string; children: React.ReactNode }> = ({ title, chil
   </Box>
 );
 
-const ReportSummary: FC<Props> = ({
-  name,
-  selectedNeighborhoods = [],
-  predominantSpecies,
-  predominantRisk,
-  simpsonIndex,
-  totalTreesCount,
-  filteredTotals = [],
-}) => {
-  const hasActiveFilters = filteredTotals.some((f) => f.treeQtyFiltered > 0);
+const excludedOf = (totalTreesCount: number, treesCount: number): string => {
+  const excluded = totalTreesCount - treesCount;
+  return totalTreesCount > 0
+    ? `${excluded} (${((excluded / totalTreesCount) * 100).toFixed(1)} %)`
+    : "0";
+};
 
-  const displayCount = (index: number): number =>
-    hasActiveFilters
-      ? (filteredTotals[index]?.treeQtyFiltered ?? 0)
-      : (totalTreesCount?.[index] ?? 0);
-
-  const totalGeneral = selectedNeighborhoods.reduce(
-    (acc, _, index) => acc + displayCount(index),
-    0,
-  );
-
-  const excludedCount = (index: number): number =>
-    hasActiveFilters
-      ? (totalTreesCount?.[index] ?? 0) - (filteredTotals[index]?.treeQtyFiltered ?? 0)
-      : 0;
-
-  const totalExcluded = selectedNeighborhoods.reduce(
-    (acc, _, index) => acc + excludedCount(index),
-    0,
-  );
-
-  const staticTotal = totalTreesCount?.reduce((acc, t) => acc + (t || 0), 0) ?? 0;
-  const percentageGlobal = staticTotal > 0 ? ((totalExcluded / staticTotal) * 100).toFixed(1) : "-";
+const ReportSummary: FC<Props> = ({ name, summaries, hasActiveFilters }) => {
+  const totalGeneral = sumBy(summaries, "treesCount");
 
   return (
     <Box
@@ -134,8 +104,12 @@ const ReportSummary: FC<Props> = ({
 
         {/* Árboles totales */}
         <Section title={hasActiveFilters ? "Árboles coincidentes" : "Cantidad de árboles"}>
-          {selectedNeighborhoods.map((n, index) => (
-            <NeighborhoodRow key={`trees${n}`} name={n} value={displayCount(index)} />
+          {summaries.map((n) => (
+            <NeighborhoodRow
+              key={n.idNeighborhood}
+              name={n.neighborhoodName}
+              value={n.treesCount}
+            />
           ))}
           <Flex justify="space-between" mt={1} pt={1} borderTop="1px solid" borderColor="gray.100">
             <Text fontSize="sm" fontWeight="bold" color="teal.700">
@@ -151,11 +125,11 @@ const ReportSummary: FC<Props> = ({
 
         {/* Especie predominante */}
         <Section title="Especie predominante">
-          {selectedNeighborhoods.map((n, index) => (
+          {summaries.map((n) => (
             <NeighborhoodRow
-              key={`species${n}`}
-              name={n}
-              value={predominantSpecies?.[index] ?? "-"}
+              key={n.idNeighborhood}
+              name={n.neighborhoodName}
+              value={n.predominantSpecies ?? "N/A"}
             />
           ))}
         </Section>
@@ -164,8 +138,12 @@ const ReportSummary: FC<Props> = ({
 
         {/* Riesgo predominante */}
         <Section title="Riesgo predominante">
-          {selectedNeighborhoods.map((n, index) => (
-            <NeighborhoodRow key={`risk${n}`} name={n} value={predominantRisk?.[index] ?? "-"} />
+          {summaries.map((n) => (
+            <NeighborhoodRow
+              key={n.idNeighborhood}
+              name={n.neighborhoodName}
+              value={riskWithLevel(n.predominantRisk)}
+            />
           ))}
         </Section>
 
@@ -173,8 +151,12 @@ const ReportSummary: FC<Props> = ({
 
         {/* Índice de Simpson */}
         <Section title="Índice de Simpson">
-          {selectedNeighborhoods.map((n, index) => (
-            <NeighborhoodRow key={`simpson${n}`} name={n} value={simpsonIndex?.[index] ?? "-"} />
+          {summaries.map((n) => (
+            <NeighborhoodRow
+              key={n.idNeighborhood}
+              name={n.neighborhoodName}
+              value={n.simpsonIndex?.toFixed(2) ?? "N/A"}
+            />
           ))}
         </Section>
 
@@ -184,18 +166,13 @@ const ReportSummary: FC<Props> = ({
             <Separator borderColor="orange.200" />
             <Box bg="orange.50" rounded="lg" p={3} border="1px solid" borderColor="orange.100">
               <SectionTitle label="Árboles excluidos por filtro" />
-              {selectedNeighborhoods.map((n, index) => {
-                const excluded = excludedCount(index);
-                const total = totalTreesCount?.[index] ?? 0;
-                const pct = total > 0 ? ((excluded / total) * 100).toFixed(1) : null;
-                return (
-                  <NeighborhoodRow
-                    key={`filtered${n}`}
-                    name={n}
-                    value={pct !== null ? `${excluded} (${pct}%)` : excluded}
-                  />
-                );
-              })}
+              {summaries.map((n) => (
+                <NeighborhoodRow
+                  key={n.idNeighborhood}
+                  name={n.neighborhoodName}
+                  value={excludedOf(n.totalTreesCount, n.treesCount)}
+                />
+              ))}
               <Flex
                 justify="space-between"
                 mt={1}
@@ -207,7 +184,7 @@ const ReportSummary: FC<Props> = ({
                   Total excluidos
                 </Text>
                 <Badge colorScheme="orange" fontSize="sm" px={2}>
-                  {totalExcluded} ({percentageGlobal}%)
+                  {excludedOf(sumBy(summaries, "totalTreesCount"), totalGeneral)}
                 </Badge>
               </Flex>
             </Box>

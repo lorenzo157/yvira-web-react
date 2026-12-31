@@ -7,21 +7,20 @@ import { toaster } from "../utils/toaster";
 import { Tree } from "../types/Tree";
 import TreeDetails from "../components/TreeDetails";
 import { findAllTreesByIdProject } from "../services/ProjectService";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
+import { formatDay } from "../utils/formatDay";
+import { getRiskLevel, NO_RISK_COLOR, riskWithLevel } from "../utils/riskLevel";
 
-const riskColor = (risk: number | string | null | undefined): string => {
-  if (!risk) return "#9e9e9e";
-  const r = Number(risk);
-  if (isNaN(r)) return "#9e9e9e";
-  if (r <= 3) return "#2e7d32";
-  if (r <= 6) return "#f57c00";
-  return "#c62828";
-};
+const riskColor = (risk?: number | null): string => getRiskLevel(risk)?.color ?? NO_RISK_COLOR;
+
+// With thousands of trees, showing all of them at once takes several seconds
+const TREES_PER_PAGE = 50;
 
 const TreeList: React.FC = () => {
-  const { idProject, idUnitWork } = useParams<{
-    idProject: string;
-    idUnitWork?: string;
-  }>();
+  const params = useParams<{ idProject: string; idUnitWork?: string }>();
+  const idProject = params.idProject;
+  // 0: all the trees of the project
+  const idUnitWork = Number(params.idUnitWork) || 0;
   const [trees, setTrees] = useState<Tree[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +29,7 @@ const TreeList: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [treeToDelete, setTreeToDelete] = useState<number | null>(null);
   const [searchId, setSearchId] = useState("");
+  const [visibleCount, setVisibleCount] = useState(TREES_PER_PAGE);
 
   const location = useLocation();
   const projectName = location.state?.projectName || "Proyecto Desconocido";
@@ -49,12 +49,10 @@ const TreeList: React.FC = () => {
       if (!idProject) return;
       setLoading(true);
       try {
-        let data: any[] = [];
-        const unitWorkId = idUnitWork && Number(idUnitWork) !== 0 ? Number(idUnitWork) : undefined;
-        data = await findAllTreesByIdProject(Number(idProject), unitWorkId);
+        const data: any[] = await findAllTreesByIdProject(Number(idProject), idUnitWork);
         if (!data || data.length === 0) {
           setError(
-            idUnitWork && Number(idUnitWork) !== 0
+            idUnitWork !== 0
               ? "La unidad de trabajo seleccionada no contiene árboles."
               : "El proyecto seleccionado no contiene árboles.",
           );
@@ -65,7 +63,7 @@ const TreeList: React.FC = () => {
             datetime: new Date(tree.datetime),
             treeValue: tree.treeValue ?? "No asignado",
             treeTypeName: tree.treeTypeName,
-            risk: tree.risk ?? "N/A",
+            risk: tree.risk,
             latitude: tree.latitude ?? 0,
             longitude: tree.longitude ?? 0,
             pathPhoto: tree.pathPhoto,
@@ -80,8 +78,7 @@ const TreeList: React.FC = () => {
     };
 
     fetchTrees();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idProject]);
+  }, [idProject, idUnitWork]);
 
   const toggleExpand = (idTree: number) => {
     setExpandedTrees((prev) => {
@@ -111,10 +108,10 @@ const TreeList: React.FC = () => {
         type: "success",
         duration: 3000,
       });
-    } catch {
+    } catch (error) {
       toaster.create({
         title: "Error al eliminar",
-        description: "No se pudo eliminar el árbol. Inténtalo de nuevo.",
+        description: apiErrorMessage(error, "No se pudo eliminar el árbol. Intente nuevamente."),
         type: "error",
         duration: 4000,
       });
@@ -182,7 +179,7 @@ const TreeList: React.FC = () => {
     );
 
   return (
-    <Box minHeight="100vh" bg="#EFF2F9" p={6}>
+    <Box minHeight="100vh" bg="#EFF2F9" p={{ base: 3, md: 6 }}>
       <Box maxW="900px" mx="auto">
         <Heading as="h1" size="xl" textAlign="center" color="teal.600" fontFamily="Raleway" mb={8}>
           Listado de Árboles
@@ -200,13 +197,13 @@ const TreeList: React.FC = () => {
         >
           <Box bg="teal.500" px={6} py={3}>
             <Text fontSize="sm" fontWeight="semibold" color="white">
-              {Number(idUnitWork) === 0
+              {idUnitWork === 0
                 ? `Proyecto: ${projectName} — ID: ${idProject}`
                 : `Unidad de Trabajo #${idUnitWork} — Barrio: ${neighborhoodName}`}
             </Text>
           </Box>
           <Box px={6} py={4}>
-            {Number(idUnitWork) === 0 ? (
+            {idUnitWork === 0 ? (
               <VStack align="start" gap={0}>
                 {projectDescription && (
                   <Text fontSize="sm" color="gray.500">
@@ -225,8 +222,9 @@ const TreeList: React.FC = () => {
                 )}
                 {startDate && (
                   <Text fontSize="xs" color="gray.400">
-                    {new Date(startDate).toLocaleDateString("es-AR")} —{" "}
-                    {endDate ? new Date(endDate).toLocaleDateString("es-AR") : ""}
+                    {endDate
+                      ? `${formatDay(startDate)} — ${formatDay(endDate)}`
+                      : `Desde ${formatDay(startDate)}`}
                   </Text>
                 )}
               </VStack>
@@ -257,7 +255,10 @@ const TreeList: React.FC = () => {
           <Input
             placeholder="Buscar por ID de árbol..."
             value={searchId}
-            onChange={(e) => setSearchId(e.target.value)}
+            onChange={(e) => {
+              setSearchId(e.target.value);
+              setVisibleCount(TREES_PER_PAGE);
+            }}
             bg="white"
             borderRadius="lg"
             borderColor="gray.300"
@@ -286,7 +287,7 @@ const TreeList: React.FC = () => {
               {searchId ? "No se encontraron árboles con ese ID." : "No hay árboles disponibles."}
             </Text>
           ) : (
-            filteredTrees.map((tree) => (
+            filteredTrees.slice(0, visibleCount).map((tree) => (
               <Box
                 key={tree.idTree}
                 bg="white"
@@ -328,7 +329,7 @@ const TreeList: React.FC = () => {
                           border="1px solid"
                           borderColor={`${riskColor(tree.risk)}40`}
                         >
-                          Riesgo: {tree.risk ?? "N/A"}
+                          Riesgo: {riskWithLevel(tree.risk)}
                         </Badge>
                         {tree.address && tree.address !== "Desconocida" && (
                           <Text fontSize="xs" color="gray.400">
@@ -361,7 +362,7 @@ const TreeList: React.FC = () => {
                 {expandedTrees.has(tree.idTree) && (
                   <Box px={5} py={4} bg="gray.50" borderTop="1px solid" borderColor="gray.100">
                     {treeDetailsMap[tree.idTree] ? (
-                      <TreeDetails tree={treeDetailsMap[tree.idTree]!} isInListPage />
+                      <TreeDetails tree={treeDetailsMap[tree.idTree]!} />
                     ) : (
                       <Text fontSize="sm" color="gray.400">
                         Cargando detalles...
@@ -371,6 +372,20 @@ const TreeList: React.FC = () => {
                 )}
               </Box>
             ))
+          )}
+          {filteredTrees.length > visibleCount && (
+            <Button
+              alignSelf="center"
+              bg="white"
+              color="teal.700"
+              border="1px solid"
+              borderColor="teal.400"
+              _hover={{ bg: "teal.50" }}
+              px={6}
+              onClick={() => setVisibleCount((count) => count + TREES_PER_PAGE)}
+            >
+              Mostrar más (faltan {filteredTrees.length - visibleCount})
+            </Button>
           )}
         </VStack>
       </Box>

@@ -1,25 +1,19 @@
-import { groupBy, isNaN, size } from "lodash";
+import { countBy, sum } from "lodash";
 import { Tree } from "../types/Tree";
 
 // Returns Simpson's Diversity Index (1 - D), range [0, 1]
 // 1 = maximum diversity (all different species), 0 = minimum diversity (all same species)
-export const getSimpsonIndexValue = (trees: Tree[], neighborhoodID?: number): number => {
-  const filteredTrees = trees.filter((tree) => tree.idNeighborhood === neighborhoodID);
-  if (filteredTrees.length < 2) return 0;
-
-  // Group trees by species (treeTypeName); ungrouped → "Desconocido"
-  const treeSpecies: Record<string, Tree[]> = groupBy(
-    filteredTrees,
-    (tree: Tree) => tree.treeTypeName ?? "Desconocido",
+// Trees without species are left out, as the API does: they are not one more species
+export const getSimpsonIndexValue = (trees: Tree[]): number => {
+  const counts = Object.values(
+    countBy(
+      trees.filter((tree) => tree.treeTypeName),
+      "treeTypeName",
+    ),
   );
+  const total = sum(counts);
+  if (total < 2) return 0;
 
   // D = Σ ni*(ni-1) / N*(N-1)
-  const N = filteredTrees.length;
-  const sum = Object.values(treeSpecies).reduce((acc, group) => {
-    const ni = size(group);
-    return acc + ni * (ni - 1);
-  }, 0);
-
-  const D = sum / (N * (N - 1));
-  return isNaN(D) ? 0 : 1 - D;
+  return 1 - sum(counts.map((count) => count * (count - 1))) / (total * (total - 1));
 };

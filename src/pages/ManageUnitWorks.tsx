@@ -19,8 +19,14 @@ import {
   SimpleGrid,
 } from "@chakra-ui/react";
 import ConfirmModal from "../components/ConfirmModal/ConfirmModal";
+import { toaster } from "../utils/toaster";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
+import { formatDay } from "../utils/formatDay";
 import { UnitWork } from "../types/UnitWork";
 import { Project } from "../types/Project";
+
+// On a phone the long texts don't fit in one line
+const wrappingText = { whiteSpace: "normal", h: "auto", minH: 10, py: 2 } as const;
 
 const ManageUnitWorks: React.FC = () => {
   const { idProject } = useParams<{ idProject: string }>();
@@ -85,6 +91,12 @@ const ManageUnitWorks: React.FC = () => {
       await fetchUnitWorks();
     } catch (error) {
       console.error("Error al generar unidades de trabajo:", error);
+      toaster.create({
+        title: "No se generaron las unidades de trabajo",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+        type: "error",
+        duration: 10000,
+      });
     } finally {
       setLoading(false);
       setHasGenerated(false); // Permitir generar de nuevo después de la operación
@@ -123,17 +135,24 @@ const ManageUnitWorks: React.FC = () => {
         await fetchUnitWorks();
       } catch (error) {
         console.error("Error al eliminar unidades de trabajo:", error);
+        setIsModalOpen(false);
+        toaster.create({
+          title: "No se eliminaron las unidades de trabajo",
+          description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+          type: "error",
+          duration: 8000,
+        });
       }
     }
   };
 
   return (
     <Box w="100%" minH="100vh" bg="#EFF2F9">
-      <VStack w="100%" maxW="1100px" mx="auto" px={6} pt={10}>
+      <VStack w="100%" maxW="1100px" mx="auto" px={{ base: 3, md: 6 }} pt={10}>
         <Heading as="h1" size="xl" textAlign="center" color="teal.600" fontFamily="Raleway" mb={6}>
           Gestionar Unidades de Trabajo
         </Heading>
-        <Box w="100%" p={6} bg="#EFF2F9" borderRadius="lg" boxShadow="lg">
+        <Box w="100%" p={{ base: 3, md: 6 }} bg="#EFF2F9" borderRadius="lg" boxShadow="lg">
           {!showUnitWorks ? (
             <VStack gap={4} align="center">
               <Text fontSize="md" color="gray.600">
@@ -210,9 +229,7 @@ const ManageUnitWorks: React.FC = () => {
                         Inicio
                       </Text>
                       <Text fontSize="sm" color="gray.800">
-                        {project?.startDate
-                          ? new Date(project.startDate).toLocaleDateString("es-AR")
-                          : "—"}
+                        {formatDay(project?.startDate)}
                       </Text>
                     </Box>
                     <Box>
@@ -220,9 +237,7 @@ const ManageUnitWorks: React.FC = () => {
                         Finalización
                       </Text>
                       <Text fontSize="sm" color="gray.800">
-                        {project?.endDate
-                          ? new Date(project.endDate).toLocaleDateString("es-AR")
-                          : "—"}
+                        {formatDay(project?.endDate)}
                       </Text>
                     </Box>
                     {project?.projectDescription && (
@@ -244,7 +259,8 @@ const ManageUnitWorks: React.FC = () => {
                     bg="#1A865F"
                     color="white"
                     _hover={{ bg: "teal.500" }}
-                    minW="350px"
+                    minW={{ base: "100%", md: "350px" }}
+                    {...wrappingText}
                     size="lg"
                     onClick={() =>
                       navigate(`/neighborhood/${idProject}`, {
@@ -262,7 +278,8 @@ const ManageUnitWorks: React.FC = () => {
                   bg="#1A865F"
                   color="white"
                   _hover={{ bg: "teal.500" }}
-                  minW="350px"
+                  minW={{ base: "100%", md: "350px" }}
+                  {...wrappingText}
                   size="lg"
                   onClick={() => navigate(`/city/${idProject}`)}
                 >
@@ -272,7 +289,7 @@ const ManageUnitWorks: React.FC = () => {
                   bg="red.600"
                   color="white"
                   _hover={{ bg: "red.700" }}
-                  minW="250px"
+                  minW={{ base: "100%", md: "250px" }}
                   size="lg"
                   onClick={() => handleOpenModal(Number(idProject))}
                 >
@@ -286,7 +303,7 @@ const ManageUnitWorks: React.FC = () => {
               {unitWorks.map((uw) => (
                 <Box key={uw.idUnitWork} p={4} bg="white" borderRadius="md" boxShadow="sm" mb={3}>
                   <Text fontSize="md" fontWeight="medium" color="teal.700">
-                    {uw.neighborhoodName || `Neighborhood ID: ${uw.neighborhoodId}`}
+                    {uw.neighborhoodName || `Barrio ID: ${uw.neighborhoodId}`}
                   </Text>
                   <Text fontSize="sm" color="gray.400">
                     ID unidad: {uw.idUnitWork} — ID barrio: {uw.neighborhoodId}
@@ -306,7 +323,8 @@ const ManageUnitWorks: React.FC = () => {
                       bg="#1A865F"
                       color="white"
                       _hover={{ bg: "teal.500" }}
-                      minW="450px"
+                      minW={{ base: "100%", md: "450px" }}
+                      {...wrappingText}
                       onClick={() => handleNavigate(uw.neighborhoodId)}
                     >
                       Ver detalle unidad de trabajo #{uw.idUnitWork} y gestionar campañas
@@ -315,7 +333,8 @@ const ManageUnitWorks: React.FC = () => {
                       bg="#1A865F"
                       color="white"
                       _hover={{ bg: "teal.500" }}
-                      minW="400px"
+                      minW={{ base: "100%", md: "400px" }}
+                      {...wrappingText}
                       onClick={() =>
                         navigate(`/treelist/${idProject}/${uw.idUnitWork}`, {
                           state: {
@@ -347,8 +366,9 @@ const ManageUnitWorks: React.FC = () => {
           confirmColorScheme="red"
           onConfirm={handleConfirmDelete}
         >
-          ¿Está seguro de que desea eliminar las unidades de trabajo? Esta acción no se puede
-          deshacer.
+          ¿Está seguro de que desea eliminar las unidades de trabajo?{" "}
+          <strong>También se eliminarán todas sus campañas.</strong> Los árboles no se borran. Esta
+          acción no se puede deshacer.
         </ConfirmModal>
       </VStack>
     </Box>

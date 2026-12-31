@@ -13,7 +13,7 @@ const Header: FC = () => {
   if (isPublicPage) return null;
 
   return (
-    <Flex bg="#4CB383" gap={4} px={6} py={6} padding={4} color="white">
+    <Flex bg="#4CB383" gap={4} padding={4} color="white" wrap="wrap" align="center">
       {!isHome && (
         <Button
           fontFamily="Raleway"
@@ -34,7 +34,7 @@ const Header: FC = () => {
       </Heading>
 
       <Spacer />
-      <Flex gap={4} align="center">
+      <Flex gap={{ base: 2, md: 4 }} align="center" wrap="wrap">
         {user && (
           <Text color="white" textShadow="1px 1px 1px black">
             {user.email}
@@ -71,20 +71,6 @@ const Header: FC = () => {
             variant="solid"
           >
             Inicio
-          </Button>
-        )}
-
-        {/* Botón solo para administradores */}
-        {user?.role === "Administrador" && isHome && (
-          <Button
-            textShadow="0.4px 0.4px 0.4px black"
-            fontFamily="Raleway"
-            bg="#1A865F"
-            color="#FFFFFF"
-            _hover={{ bg: "teal.500" }}
-            onClick={() => navigate(`/listusers`)}
-          >
-            Listar Usuarios
           </Button>
         )}
 

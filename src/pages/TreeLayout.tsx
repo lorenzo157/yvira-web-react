@@ -4,53 +4,39 @@ import { useParams } from "react-router-dom";
 import { findAllTreesByIdProject } from "../services/ProjectService";
 import { Tree } from "../types/Tree";
 import { MapComponent } from "../components/Map/MapComponent";
-import FiltersHeader from "../components/FiltersHeader/FiltersHeader";
 import CenteredText from "../components/CenteredText/CenteredText";
 import TreeDetails from "../components/TreeDetails";
+import TreeSelect from "../components/TreeSelect/TreeSelect";
+import { getMapCenter } from "../helpers/getMapCenter";
 import { getTreeDetailsByIdProject } from "../services/TreeService";
-import { LatLngTuple } from "leaflet";
 
 const TreeLayout: FC = () => {
-  const { idProject } = useParams<{ idProject: string }>();
-  const [mapCenter, setMapCenter] = useState<LatLngTuple>();
+  const { idProject, idUnitWork } = useParams<{ idProject: string; idUnitWork?: string }>();
   const [trees, setTrees] = useState<Tree[]>([]);
   const [selectedTree, setSelectedTree] = useState<Tree | undefined>(undefined);
-  const [selectedNeighborhoodID, setSelectedNeighborhoodID] = useState<string | undefined>(
-    undefined,
-  );
+  const [loadingTrees, setLoadingTrees] = useState(true);
 
   // Estados para detalles del árbol
   const [treeDetails, setTreeDetails] = useState<Tree | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [errorDetails, setErrorDetails] = useState(false);
 
-  // Cargar árboles cuando cambia el proyecto
+  // Cargar árboles del proyecto o, si se abrió desde una unidad de trabajo, solo los de su barrio
   useEffect(() => {
     const fetchTrees = async () => {
+      setLoadingTrees(true);
       try {
-        const trees = await findAllTreesByIdProject(Number(idProject));
-        const center = calcularCentroCoordenadas(trees);
-        setMapCenter(center);
+        const trees = await findAllTreesByIdProject(Number(idProject), Number(idUnitWork) || 0);
         setTrees(trees);
-        if (trees.length > 0) {
-          setSelectedTree(trees[0]);
-        }
+        setSelectedTree(trees[0]);
       } catch (error) {
         console.error("Error al obtener los árboles:", error);
+      } finally {
+        setLoadingTrees(false);
       }
     };
     fetchTrees();
-  }, [idProject]);
-
-  // Si el árbol seleccionado desaparece del listado, deseleccionar
-  useEffect(() => {
-    if (selectedTree) {
-      const foundTree = trees.find((tree) => tree.idTree === selectedTree.idTree);
-      if (!foundTree) {
-        setSelectedTree(undefined);
-      }
-    }
-  }, [trees, selectedTree]);
+  }, [idProject, idUnitWork]);
 
   // Cargar detalles cuando cambia el árbol seleccionado
   useEffect(() => {
@@ -59,98 +45,78 @@ const TreeLayout: FC = () => {
       return;
     }
 
+    let isCurrent = true;
     const fetchDetails = async () => {
       setLoadingDetails(true);
       setErrorDetails(false);
       try {
         const details = await getTreeDetailsByIdProject(Number(idProject), selectedTree.idTree);
-        setTreeDetails(details);
+        if (isCurrent) setTreeDetails(details);
       } catch (error) {
+        if (!isCurrent) return;
         setErrorDetails(true);
         setTreeDetails(null);
         console.error("Error al obtener detalles del árbol:", error);
       } finally {
-        setLoadingDetails(false);
+        if (isCurrent) setLoadingDetails(false);
       }
     };
 
     fetchDetails();
+    return () => {
+      isCurrent = false;
+    };
   }, [selectedTree, idProject]);
 
-  const calcularCentroCoordenadas = (
-    trees: Tree[],
-    fallback: LatLngTuple = [-34.6989, -64.7597], // centro AR
-  ): LatLngTuple => {
-    const coords = trees
-      .filter(
-        (tree) =>
-          tree.latitude !== undefined &&
-          tree.longitude !== undefined &&
-          !isNaN(Number(tree.latitude)) &&
-          !isNaN(Number(tree.longitude)),
-      )
-      .map((tree) => ({
-        lat: Number(tree.latitude),
-        lng: Number(tree.longitude),
-      }));
-
-    if (coords.length === 0) return fallback;
-
-    const sum = coords.reduce(
-      (acc, curr) => ({
-        lat: acc.lat + curr.lat,
-        lng: acc.lng + curr.lng,
-      }),
-      { lat: 0, lng: 0 },
+  if (trees.length === 0) {
+    return (
+      <Flex h="60vh" bgColor="#EFF2F9">
+        <CenteredText text={loadingTrees ? "Cargando mapa..." : "No hay árboles para mostrar"} />
+      </Flex>
     );
-
-    return [sum.lat / coords.length, sum.lng / coords.length];
-  };
+  }
 
   return (
-    <>
-      <Flex h="100vh" bgColor="#EFF2F9" flexDir="column">
-        <FiltersHeader
-          showTreeSelect
-          trees={trees}
-          selectedTree={selectedTree}
-          onTreeSelect={setSelectedTree}
-        />
-
-        <Grid h="100%" columnGap={6} templateColumns="2fr 1fr" px="6" pb="10" overflow="hidden">
-          <GridItem w="100%" h="100%">
-            {mapCenter && trees.length > 0 ? (
-              <MapComponent
-                trees={trees}
-                center={mapCenter}
-                showPopup
-                selectableNeighborhoods
-                onTreeSelect={setSelectedTree}
-                selectedTree={selectedTree}
-                selectedNeighborhoodID={selectedNeighborhoodID}
-                setSelectedNeighborhoodID={setSelectedNeighborhoodID}
-              />
-            ) : (
-              <CenteredText text="Cargando mapa..." />
-            )}
-          </GridItem>
-
-          <GridItem w="100%" h="100%" overflow="hidden">
-            <Grid h="100%" gap={4} flexDir="column" overflow="auto" templateRows="repeat(1,1fr)">
-              {loadingDetails ? (
-                <CenteredText text="Cargando detalles del árbol..." />
-              ) : errorDetails ? (
-                <CenteredText text="Error al obtener los detalles del árbol" />
-              ) : treeDetails ? (
-                <TreeDetails tree={treeDetails} />
-              ) : (
-                <CenteredText text="Seleccione un Árbol" />
-              )}
-            </Grid>
-          </GridItem>
-        </Grid>
+    <Flex h={{ base: "auto", lg: "100vh" }} bgColor="#EFF2F9" flexDir="column">
+      <Flex py={2} px={{ base: 4, lg: 6 }}>
+        <TreeSelect trees={trees} selectedTree={selectedTree} onChange={setSelectedTree} />
       </Flex>
-    </>
+
+      <Grid
+        flex={1}
+        minH={0}
+        gap={6}
+        templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 2fr) minmax(0, 1fr)" }}
+        px={{ base: 4, lg: 6 }}
+        pb="10"
+        overflow={{ base: "visible", lg: "hidden" }}
+      >
+        <GridItem h={{ base: "60vh", lg: "100%" }} minH={0}>
+          <MapComponent
+            trees={trees}
+            center={getMapCenter(trees)}
+            onTreeSelect={setSelectedTree}
+            selectedTree={selectedTree}
+          />
+        </GridItem>
+
+        <GridItem
+          h={{ base: "auto", lg: "100%" }}
+          minH={0}
+          overflowY={{ base: "visible", lg: "auto" }}
+        >
+          {loadingDetails ? (
+            <CenteredText text="Cargando detalles del árbol..." />
+          ) : errorDetails ? (
+            <CenteredText text="Error al obtener los detalles del árbol" />
+          ) : treeDetails ? (
+            <TreeDetails tree={treeDetails} />
+          ) : (
+            <CenteredText text="Seleccione un árbol" />
+          )}
+        </GridItem>
+      </Grid>
+    </Flex>
   );
 };
 

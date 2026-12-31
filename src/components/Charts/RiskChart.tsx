@@ -4,48 +4,43 @@ import { Flex } from "@chakra-ui/react";
 import { Bar } from "react-chartjs-2";
 import { ChartData, TooltipItem } from "chart.js";
 import { Neighborhood } from "../../types/Neighborhood";
-import { countBy, includes, max, min, size } from "lodash";
+import { groupBy } from "lodash";
+import { getRiskLevel, NO_RISK_COLOR, RISK_LEVELS } from "../../utils/riskLevel";
 
 interface Props {
   trees: Tree[];
   neighborhoods: Neighborhood[];
 }
 
-const riskIntervals: { name: string; values: number[]; color: string }[] = [
-  { name: "Bajo", values: [0, 1, 2, 3, 4, 5], color: "rgb(0,128,0)" },
-  { name: "Medio", values: [5, 6, 7, 8, 9, 10], color: "rgb(255,200, 0)" },
-  {
-    name: "Alto",
-    values: [10, 11, 12, 13, 14, 15],
-    color: "rgb(255, 0,0)",
-  },
-];
 const RiskChart: FC<Props> = ({ trees, neighborhoods }) => {
   const data: ChartData<"bar", number[], string> = useMemo(() => {
+    const treesByNeighborhood = groupBy(trees, "idNeighborhood");
+
+    // Each tree is in only one of these groups, so the bar of a neighborhood adds up to 100 %
+    const groups = [
+      ...RISK_LEVELS.map(({ name, range, color }) => ({
+        name,
+        label: `${name} (${range})`,
+        color,
+      })),
+      { name: undefined, label: "Sin riesgo calculado", color: NO_RISK_COLOR },
+    ];
+
     return {
       labels: neighborhoods.map((n) => n.neighborhoodName),
-      datasets: riskIntervals.map((risk) => {
-        return {
-          label: `${risk.name} [${min(risk.values)},${max(risk.values)})`,
-          data: neighborhoods.map((neighborhood) => {
-            const filteredTrees = trees.filter(
-              (tree) => tree.idNeighborhood === neighborhood.idNeighborhood,
-            );
-            const total = size(filteredTrees);
-            if (total === 0) return 0;
-            const count =
-              countBy(filteredTrees, (tree) => {
-                return includes(risk.values, Number(tree.risk));
-              }).true ?? 0;
-
-            return (count / total) * 100;
-          }),
-
-          backgroundColor: risk.color,
-        };
-      }),
+      datasets: groups.map(({ name, label, color }) => ({
+        label,
+        backgroundColor: color,
+        data: neighborhoods.map((n) => {
+          const ownTrees = treesByNeighborhood[n.idNeighborhood] ?? [];
+          if (ownTrees.length === 0) return 0;
+          const count = ownTrees.filter((tree) => getRiskLevel(tree.risk)?.name === name).length;
+          return (count / ownTrees.length) * 100;
+        }),
+      })),
     };
   }, [trees, neighborhoods]);
+
   return (
     <Flex justifyContent={"center"} alignItems={"center"}>
       <Bar
@@ -58,27 +53,22 @@ const RiskChart: FC<Props> = ({ trees, neighborhoods }) => {
             y: {
               stacked: true,
               beginAtZero: true,
-              suggestedMin: 0,
-              // suggestedMax: 10,
+              max: 100,
+              title: { display: true, text: "% de árboles" },
             },
           },
           plugins: {
-            // legend: {
-            //   display: false,
-            //   position: "top",
-            // },
+            legend: {
+              position: "bottom",
+            },
             title: {
               display: true,
-              text: "Distribución riesgo por barrio",
+              text: "Distribución de riesgo por barrio",
             },
             tooltip: {
               callbacks: {
-                // title: (xDatapoint) => {
-                //   return xDatapoint.raw;
-                // },
-                label: (yDatapoint: TooltipItem<"bar">) => {
-                  return `${Number(yDatapoint.raw).toFixed(2)} %`;
-                },
+                label: (item: TooltipItem<"bar">) =>
+                  `${item.dataset.label}: ${Number(item.raw).toFixed(1)} %`,
               },
             },
           },

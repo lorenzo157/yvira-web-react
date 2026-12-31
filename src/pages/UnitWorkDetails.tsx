@@ -28,6 +28,7 @@ import {
   FieldLabel,
   Input,
 } from "@chakra-ui/react";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
 import { toaster } from "../utils/toaster";
 import ConfirmModal from "../components/ConfirmModal/ConfirmModal";
 
@@ -45,6 +46,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
   const [remainWork, setRemainWork] = useState<any>(null);
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [campaignDescription, setCampaignDescription] = useState<string>("");
+  const [isCreating, setIsCreating] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [campaignToDelete, setCampaignToDelete] = useState<number | null>(null);
@@ -112,7 +114,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
         setMean(m);
       }
     } catch (error) {
-      console.error("Error al obtener la desviación estándar:", error);
+      console.error("Error al obtener el promedio de árboles por manzana:", error);
     }
   };
 
@@ -144,6 +146,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
       toaster.create({ title: "La descripción es obligatoria.", type: "error", duration: 3000 });
       return;
     }
+    setIsCreating(true);
     try {
       await createCampaign(Number(idProject), Number(idUnitWork), campaignDescription);
       setCampaignDescription("");
@@ -151,7 +154,14 @@ const UnitWorkDetails: React.FC<{}> = () => {
       toaster.create({ title: "Campaña creada.", type: "success", duration: 3000 });
     } catch (error) {
       console.error("Error al crear la campaña:", error);
-      toaster.create({ title: "Error al crear la campaña.", type: "error", duration: 3000 });
+      toaster.create({
+        title: "No se creó la campaña.",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+        type: "error",
+        duration: 8000,
+      });
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -164,7 +174,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
   const handleEliminar = async (idCampaign: number) => {
     try {
       await deleteCampaign(idCampaign);
-      await fetchCampaigns();
+      await Promise.all([fetchCampaigns(), fetchRemainWork()]);
       toaster.create({
         title: "Campaña eliminada.",
         description: `La campaña ID ${idCampaign} fue eliminada exitosamente.`,
@@ -175,9 +185,9 @@ const UnitWorkDetails: React.FC<{}> = () => {
       console.error("Error al eliminar la campaña:", error);
       toaster.create({
         title: "Error al eliminar.",
-        description: "Hubo un problema al eliminar la campaña. Intente nuevamente.",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
         type: "error",
-        duration: 3000,
+        duration: 8000,
       });
     }
   };
@@ -191,12 +201,12 @@ const UnitWorkDetails: React.FC<{}> = () => {
   };
 
   return (
-    <Box w="100%" minH="100vh" bg="#EFF2F9" p={8}>
+    <Box w="100%" minH="100vh" bg="#EFF2F9" p={{ base: 3, md: 8 }}>
       <VStack gap={6} align="center">
         <Heading as="h1" size="xl" textAlign="center" color="teal.600" fontFamily="Raleway" mb={2}>
           Unidad de Trabajo ID: {selectedUnitWork.idUnitWork}
         </Heading>
-        <HStack>
+        <HStack wrap="wrap" justify="center">
           <Text fontSize="lg" color="teal.800">
             <strong>Barrio:</strong> {selectedUnitWork.neighborhoodName}
           </Text>
@@ -205,7 +215,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
           </Text>
         </HStack>
         <Text fontSize="lg" color="gray.700">
-          Promedio de Árboles en cada manzana: <strong>{mean}</strong> — Desviación Estándar:{" "}
+          Promedio de árboles por manzana: <strong>{mean}</strong> — Desviación Estándar:{" "}
           <strong>{stDev}</strong>
         </Text>
         {/* Main content: table left, campaigns right */}
@@ -372,6 +382,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
                   color="white"
                   _hover={{ bg: "teal.500" }}
                   onClick={handleCrearCampaña}
+                  loading={isCreating}
                   px={8}
                   minW="160px"
                   fontFamily="Raleway"
@@ -414,7 +425,7 @@ const UnitWorkDetails: React.FC<{}> = () => {
                         px={4}
                         py={3}
                       >
-                        <HStack justify="space-between" align="center">
+                        <HStack justify="space-between" align="center" wrap="wrap">
                           <Box>
                             <HStack gap={2} mb={0.5}>
                               <Text fontWeight="semibold" fontSize="sm" color="gray.800">

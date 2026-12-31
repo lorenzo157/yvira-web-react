@@ -1,14 +1,11 @@
 import { FC, useMemo } from "react";
-import { getSimpsonIndexValue } from "../../helpers/getSimpsonIndexValue";
-import { Tree } from "../../types/Tree";
-import { Neighborhood } from "../../types/Neighborhood";
+import { NeighborhoodSummary } from "../../helpers/getNeighborhoodSummaries";
 import { Flex } from "@chakra-ui/react";
 import { Chart, ChartData } from "chart.js";
 import { Bar } from "react-chartjs-2";
 
 interface Props {
-  trees: Tree[];
-  neighborhoods: Neighborhood[];
+  summaries: NeighborhoodSummary[];
 }
 
 const valueLabelsPlugin = {
@@ -23,7 +20,7 @@ const valueLabelsPlugin = {
       ctx.save();
       ctx.font = "bold 12px sans-serif";
       ctx.textBaseline = "middle";
-      if (bar.x > 40) {
+      if (bar.x - bar.base > 40) {
         ctx.fillStyle = "white";
         ctx.textAlign = "right";
         ctx.fillText(label, bar.x - 6, bar.y);
@@ -37,19 +34,19 @@ const valueLabelsPlugin = {
   },
 };
 
-const SimpsonChart: FC<Props> = ({ trees, neighborhoods }) => {
-  const data: ChartData<"bar", number[], string> = useMemo(() => {
+const SimpsonChart: FC<Props> = ({ summaries }) => {
+  const data: ChartData<"bar", (number | null)[], string> = useMemo(() => {
     return {
-      labels: neighborhoods.map((n) => n.neighborhoodName),
+      labels: summaries.map((n) => n.neighborhoodName),
       datasets: [
         {
-          data: neighborhoods.map((n) => getSimpsonIndexValue(trees, n.idNeighborhood)),
+          data: summaries.map((n) => n.simpsonIndex ?? null),
           label: "Índice",
           backgroundColor: "teal",
         },
       ],
     };
-  }, [trees, neighborhoods]);
+  }, [summaries]);
   return (
     <Flex justifyContent={"center"} alignItems={"center"}>
       <Bar
@@ -69,27 +66,13 @@ const SimpsonChart: FC<Props> = ({ trees, neighborhoods }) => {
             },
           },
           plugins: {
-            // legend: {
-            //   display: false,
-            //   position: "top",
-            // },
             title: {
               display: true,
-              text: "Distribución índice de simpson por barrio",
+              text: "Índice de Simpson por barrio",
             },
             legend: {
               display: false,
               position: "right" as const,
-            },
-            tooltip: {
-              callbacks: {
-                // title: (xDatapoint) => {
-                //   return xDatapoint.raw;
-                // },
-                // label: (yDatapoint: TooltipItem<"bar">) => {
-                //   return `${Number(yDatapoint.raw).toFixed(2)} %`;
-                // },
-              },
             },
           },
         }}

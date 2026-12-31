@@ -7,7 +7,6 @@ import {
 import { searchUsers } from "../services/UserService";
 import { User } from "../types/User";
 import { useParams } from "react-router-dom";
-import { useAuth } from "../context/authContext";
 import {
   Box,
   Button,
@@ -21,6 +20,7 @@ import {
   Badge,
 } from "@chakra-ui/react";
 import ConfirmModal from "../components/ConfirmModal/ConfirmModal";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
 import { toaster } from "../utils/toaster";
 
 function AssignUsers() {
@@ -34,7 +34,7 @@ function AssignUsers() {
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
-  const { user } = useAuth();
+  const [isSaving, setIsSaving] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -48,25 +48,13 @@ function AssignUsers() {
           lastName: u.lastName,
           email: u.email,
         })) as User[];
-
-        if (user && user.idUser) {
-          const loggedInUser: User = {
-            idUser: Number(user.idUser),
-            firstName: user.firstName,
-            lastName: user.lastName,
-            roleName: user.roleName,
-            email: user.email,
-          };
-          const isAlready = mappedUsers.some((u) => u.idUser === loggedInUser.idUser);
-          if (!isAlready) mappedUsers.unshift(loggedInUser);
-        }
         setExistingUsers(mappedUsers);
       } catch (error) {
         console.error("Error fetching users for project:", error);
       }
     };
     fetchAssignedUsers();
-  }, [projectId, user]);
+  }, [projectId]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -119,6 +107,12 @@ function AssignUsers() {
   };
 
   const handleDeleteUser = (u: User) => {
+    // Still not confirmed: it is only on the screen, not in the project
+    if (addedUsers.some((added) => added.idUser === u.idUser)) {
+      setExistingUsers((prev) => prev.filter((other) => other.idUser !== u.idUser));
+      setAddedUsers((prev) => prev.filter((other) => other.idUser !== u.idUser));
+      return;
+    }
     setUserToDelete(u);
     setShowDeleteConfirmModal(true);
   };
@@ -128,7 +122,6 @@ function AssignUsers() {
       try {
         await deleteUserFromProject(projectId, userToDelete.idUser);
         setExistingUsers((prev) => prev.filter((u) => u.idUser !== userToDelete.idUser));
-        setAddedUsers((prev) => prev.filter((u) => u.idUser !== userToDelete.idUser));
         toaster.create({
           title: "Usuario eliminado del proyecto",
           type: "success",
@@ -136,36 +129,46 @@ function AssignUsers() {
         });
       } catch (error) {
         console.error("Error al eliminar usuario del proyecto:", error);
-        toaster.create({ title: "Error al eliminar usuario", type: "error", duration: 3000 });
+        toaster.create({
+          title: "No se quitó el usuario del proyecto",
+          description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+          type: "error",
+          duration: 8000,
+        });
       } finally {
         setShowDeleteConfirmModal(false);
-        setUserToDelete(null);
       }
     }
   };
 
   const confirmAssignment = async () => {
+    setIsSaving(true);
     try {
-      await Promise.all(
-        addedUsers.map((u) => {
-          if (u.idUser !== undefined) return associateUserWithProject(projectId, u.idUser);
-          return Promise.resolve();
-        }),
-      );
+      // One at a time: if one fails, the previous ones are no longer pending
+      for (const { idUser } of addedUsers) {
+        await associateUserWithProject(projectId, Number(idUser));
+        setAddedUsers((prev) => prev.filter((u) => u.idUser !== idUser));
+      }
       toaster.create({
         title: "Usuarios agregados correctamente",
         type: "success",
         duration: 3000,
       });
-      setAddedUsers([]);
     } catch (error) {
       console.error("Error al confirmar usuarios:", error);
-      toaster.create({ title: "Error al confirmar los usuarios", type: "error", duration: 3000 });
+      toaster.create({
+        title: "No se agregaron todos los usuarios",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+        type: "error",
+        duration: 8000,
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
   return (
-    <Box w="100%" minH="100vh" bg="#EFF2F9" p={8}>
+    <Box w="100%" minH="100vh" bg="#EFF2F9" p={{ base: 4, md: 8 }}>
       <Heading as="h1" size="xl" textAlign="center" color="teal.600" fontFamily="Raleway" mb={8}>
         Gestionar Asociación de Usuarios
       </Heading>
@@ -329,6 +332,7 @@ function AssignUsers() {
               color="white"
               _hover={{ bg: "teal.500" }}
               onClick={confirmAssignment}
+              loading={isSaving}
               size="lg"
               minW="200px"
             >
@@ -348,7 +352,7 @@ function AssignUsers() {
       >
         {userToDelete ? (
           <>
-            ¿Estás seguro que deseas eliminar a{" "}
+            ¿Está seguro de que desea quitar a{" "}
             <strong>
               {userToDelete.firstName} {userToDelete.lastName}
             </strong>{" "}

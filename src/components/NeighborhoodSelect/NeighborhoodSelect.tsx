@@ -1,5 +1,9 @@
 import React from "react";
 import {
+  CheckboxRoot,
+  CheckboxControl,
+  CheckboxLabel,
+  CheckboxHiddenInput,
   Flex,
   Box,
   Text,
@@ -10,17 +14,15 @@ import {
   MenuCheckboxItem,
   chakra,
 } from "@chakra-ui/react";
-import { useData } from "../../context/dataContext";
 import { FaChevronDown } from "react-icons/fa";
 
+const CL = CheckboxLabel as any;
 const MT = MenuTrigger as any;
 const MC = MenuContent as any;
 const MIG = MenuItemGroup as any;
 const MCI = MenuCheckboxItem as any;
 
 interface Props {
-  value?: number;
-  onChange?: (value: number | undefined) => void;
   showTrees: boolean;
   setShowTrees: (show: boolean) => void;
   options: string[];
@@ -29,19 +31,15 @@ interface Props {
 }
 
 const NeighborhoodSelect: React.FC<Props> = ({
-  value,
-  onChange,
   showTrees,
   setShowTrees,
   options,
   selectedOptions,
   setSelectedOptions,
 }) => {
-  useData();
-
   return (
     <>
-      <Flex px="6" pt="4" pb="2" align="center" bg="#EFF2F9" gap={6} mt={4}>
+      <Flex px={{ base: 4, lg: 6 }} py={4} align="center" bg="#EFF2F9" gap={6} wrap="wrap">
         <MenuRoot>
           <MT asChild>
             <chakra.button
@@ -131,6 +129,16 @@ const NeighborhoodSelect: React.FC<Props> = ({
             </MIG>
           </MC>
         </MenuRoot>
+
+        <CheckboxRoot
+          checked={showTrees}
+          onCheckedChange={(e: any) => setShowTrees(!!e.checked)}
+          colorPalette="teal"
+        >
+          <CheckboxHiddenInput />
+          <CheckboxControl bg="white" _checked={{ bg: "teal.500" }} />
+          <CL color="teal.700">Mostrar árboles en el mapa</CL>
+        </CheckboxRoot>
       </Flex>
     </>
   );

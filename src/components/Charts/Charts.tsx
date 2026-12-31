@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef } from "react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -9,19 +9,20 @@ import {
   Legend,
 } from "chart.js";
 import { Box, Button, Flex, Grid, Text } from "@chakra-ui/react";
-import { useData } from "../../context/dataContext";
 import TreeSpinner from "../TreeSpinner/TreeSpinner";
 import SpeciesChart from "./SpeciesChart";
 import DAPChart from "./DAPChart";
 import RiskChart from "./RiskChart";
 import SimpsonChart from "./SimpsonChart";
 import { useReactToPrint } from "react-to-print";
-import { useAuth } from "../../context/authContext";
+import { sumBy } from "lodash";
 import { getCurrentFormattedDate } from "../../helpers/getFormattedDate";
+import { getNeighborhoodSummaries } from "../../helpers/getNeighborhoodSummaries";
 import ReportSummary from "../ReportSummary/ReportSummary";
 import MapResults from "../MapResults/MapResults";
 import { Tree } from "../../types/Tree";
 import { Neighborhood } from "../../types/Neighborhood";
+import { Project } from "../../types/Project";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -48,41 +49,47 @@ const ReportCard: React.FC<{ children: React.ReactNode; title?: string }> = ({
   </Box>
 );
 
+// Two charts per row if there is room (it depends on the width of the report, not of the screen)
+const COLUMNS = "repeat(auto-fit, minmax(min(320px, 100%), 1fr))";
+
 interface ChartsProps {
-  trees?: Tree[];
-  neighborhoods?: Neighborhood[];
+  project?: Project;
+  trees: Tree[];
+  neighborhoods: Neighborhood[];
+  hasActiveFilters: boolean;
+  isLoading: boolean;
 }
 
-const Charts = ({ trees: propTrees, neighborhoods: propNeighborhoods }: ChartsProps) => {
-  const { isLoadingTreesData, neighborhoods: ctxNeighborhoods, trees: ctxTrees } = useData();
-  const trees = propTrees ?? ctxTrees;
-  const neighborhoods = propNeighborhoods ?? ctxNeighborhoods;
-  const { userCity } = useAuth();
+const Charts = ({ project, trees, neighborhoods, hasActiveFilters, isLoading }: ChartsProps) => {
   const componentRef = useRef<HTMLDivElement>(null);
+  const title = project?.projectName ?? "Arbolado urbano";
+  const place = [project?.cityName, project?.provinceName].filter(Boolean).join(", ");
 
   const handlePrint = useReactToPrint({
     contentRef: componentRef,
-    documentTitle: `Reporte ${userCity?.name} ${getCurrentFormattedDate()}`,
+    // Name of the file when it is saved as PDF, which can't have "/" nor ":"
+    documentTitle: `Reporte ${title} ${getCurrentFormattedDate()}`.replace(/[/:]/g, "-"),
     pageStyle: `
       @page { size: A4 portrait; margin: 12mm; }
       @media print {
         body { -webkit-print-color-adjust: exact; }
         .report-grid { break-inside: avoid; }
         * { overflow: visible !important; }
+        canvas { max-width: 100% !important; height: auto !important; }
         ::-webkit-scrollbar { display: none !important; }
       }
     `,
   });
 
-  const neighborhoodNames = neighborhoods.map((n) => n.neighborhoodName);
-  const totalTreesCount = neighborhoods.map((n) => n.additionalInfo?.totalTreesCount ?? 0);
-  const predominantSpecies = neighborhoods.map(
-    (n) => n.additionalInfo?.predominantSpecies ?? "N/A",
+  const summaries = useMemo(
+    () => getNeighborhoodSummaries(neighborhoods, trees),
+    [neighborhoods, trees],
   );
-  const predominantRisk = neighborhoods.map((n) => n.additionalInfo?.predominantRisk ?? "N/A");
-  const simpsonIndex = neighborhoods.map((n) => (n.additionalInfo?.simpsonIndex ?? 0).toFixed(2));
+  const treesOutside = trees.length - sumBy(summaries, "treesCount");
+  // The neighborhoods of the report are the ones that have a unit of work
+  const hasNeighborhoods = neighborhoods.length > 0;
 
-  if (isLoadingTreesData) {
+  if (isLoading) {
     return (
       <Flex flex="1" justifyContent="center" alignItems="center">
         <TreeSpinner />
@@ -91,7 +98,15 @@ const Charts = ({ trees: propTrees, neighborhoods: propNeighborhoods }: ChartsPr
   }
 
   return (
-    <Flex flex="1" flexDirection="column" alignItems="center" p={8} gap={6} bg="#EFF2F9" w="100%">
+    <Flex
+      flex="1"
+      flexDirection="column"
+      alignItems="center"
+      p={{ base: 0, lg: 4 }}
+      gap={6}
+      bg="#EFF2F9"
+      w="100%"
+    >
       {/* Printable report */}
       <Box ref={componentRef} w="100%" maxW="960px" display="flex" flexDirection="column" gap={6}>
         {/* Report header */}
@@ -106,11 +121,17 @@ const Charts = ({ trees: propTrees, neighborhoods: propNeighborhoods }: ChartsPr
           display="flex"
           justifyContent="space-between"
           alignItems="center"
+          gap={4}
         >
-          <Box>
+          <Box minW={0}>
             <Text fontSize="xl" fontWeight="bold" color="teal.600">
-              {userCity?.name ?? "Reporte de Arbolado Urbano"}
+              {title}
             </Text>
+            {place && (
+              <Text fontSize="sm" color="gray.600">
+                {place}
+              </Text>
+            )}
             <Text fontSize="sm" color="gray.500">
               Reporte generado el {getCurrentFormattedDate()}
             </Text>
@@ -123,41 +144,58 @@ const Charts = ({ trees: propTrees, neighborhoods: propNeighborhoods }: ChartsPr
             rounded="full"
             fontSize="xs"
             fontWeight="semibold"
+            whiteSpace="nowrap"
           >
-            {totalTreesCount.reduce((a, b) => a + b, 0)} árboles
+            {trees.length} árboles
           </Box>
         </Box>
 
+        {hasActiveFilters && (
+          <Text fontSize="sm" color="gray.700">
+            Reporte con filtros: solo cuenta los árboles que coinciden con los filtros aplicados.
+          </Text>
+        )}
+        {!hasNeighborhoods && (
+          <Text fontSize="sm" color="gray.700">
+            Este proyecto todavía no tiene unidades de trabajo. Al generarlas, el reporte también
+            muestra los resultados por barrio.
+          </Text>
+        )}
+        {hasNeighborhoods && treesOutside > 0 && (
+          <Text fontSize="sm" color="gray.700">
+            {treesOutside} de los {trees.length} árboles no están en ninguno de estos barrios:
+            cuentan en los gráficos por especie y por DCH, pero no en las tablas por barrio.
+          </Text>
+        )}
+
         {/* Summary + Table */}
-        <Grid templateColumns="1fr 1fr" gap={6} className="report-grid">
-          <ReportSummary
-            selectedNeighborhoods={neighborhoodNames}
-            totalTreesCount={totalTreesCount}
-            predominantSpecies={predominantSpecies}
-            predominantRisk={predominantRisk}
-            simpsonIndex={simpsonIndex}
-          />
-          <MapResults neighborhoods={neighborhoods} isLoading={false} />
-        </Grid>
+        {hasNeighborhoods && (
+          <Grid templateColumns={COLUMNS} gap={6} className="report-grid">
+            <ReportSummary summaries={summaries} hasActiveFilters={hasActiveFilters} />
+            <MapResults summaries={summaries} hasActiveFilters={hasActiveFilters} />
+          </Grid>
+        )}
 
         {/* Charts */}
-        <Grid templateColumns="1fr 1fr" gap={6} className="report-grid">
+        <Grid templateColumns={COLUMNS} gap={6} className="report-grid">
           <ReportCard title="Distribución por especie">
             <SpeciesChart trees={trees} />
           </ReportCard>
-          <ReportCard title="Distribución por DAP">
+          <ReportCard title="Distribución por DCH">
             <DAPChart trees={trees} />
           </ReportCard>
         </Grid>
 
-        <Grid templateColumns="1fr 1fr" gap={6} className="report-grid">
-          <ReportCard title="Distribución por riesgo">
-            <RiskChart neighborhoods={neighborhoods} trees={trees} />
-          </ReportCard>
-          <ReportCard title="Índice de Simpson">
-            <SimpsonChart neighborhoods={neighborhoods} trees={trees} />
-          </ReportCard>
-        </Grid>
+        {hasNeighborhoods && (
+          <Grid templateColumns={COLUMNS} gap={6} className="report-grid">
+            <ReportCard title="Distribución por riesgo">
+              <RiskChart neighborhoods={neighborhoods} trees={trees} />
+            </ReportCard>
+            <ReportCard title="Índice de Simpson">
+              <SimpsonChart summaries={summaries} />
+            </ReportCard>
+          </Grid>
+        )}
       </Box>
 
       {/* Print button outside the printable area */}

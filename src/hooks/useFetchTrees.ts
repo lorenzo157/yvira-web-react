@@ -1,67 +1,62 @@
-// hooks/useTrees.ts
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getFilteredTrees } from "../services/TreeService";
 import { Tree } from "../types/Tree";
 import { findAllTreesByIdProject } from "../services/ProjectService";
-
-interface FilteredTotal {
-  idNeighborhood: number;
-  treeQtyFiltered: number;
-}
+import { apiErrorMessage } from "../utils/apiErrorMessage";
+import { toaster } from "../utils/toaster";
 
 export const useFetchTrees = (idProject: string | undefined) => {
-  const [trees, setTrees] = useState<Tree[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
-  const [filteredTotals, setFilteredTotals] = useState<FilteredTotal[]>([]);
+  const [allTrees, setAllTrees] = useState<Tree[]>([]);
+  // Trees that match the filter, or null if there is no filter
+  const [matchingTrees, setMatchingTrees] = useState<Tree[] | null>(null);
+  const [loadingAll, setLoadingAll] = useState<boolean>(true);
+  const [filtering, setFiltering] = useState<boolean>(false);
+  const lastRequest = useRef(0);
 
   useEffect(() => {
     const fetchTrees = async () => {
       if (!idProject) return;
-      setLoading(true);
+      setLoadingAll(true);
+      setMatchingTrees(null);
       try {
-        const data = await findAllTreesByIdProject(Number(idProject));
-        setTrees(data);
+        setAllTrees(await findAllTreesByIdProject(Number(idProject)));
       } catch (error) {
         console.error("Error al obtener los árboles:", error);
       } finally {
-        setLoading(false);
+        setLoadingAll(false);
       }
     };
     fetchTrees();
   }, [idProject]);
 
-  const applyFilters = async (filters: Record<string, string[]>, neighborhoodIds?: number[]) => {
-    if (!idProject) return;
+  const applyFilters = async (filters: Record<string, string[]>) => {
+    // Only the answer to the last click counts
+    const request = ++lastRequest.current;
+    if (!idProject || Object.values(filters).every((values) => values.length === 0)) {
+      setMatchingTrees(null);
+      setFiltering(false);
+      return;
+    }
 
-    setLoading(true);
+    setFiltering(true);
     try {
-      const filteredTrees = await getFilteredTrees(Number(idProject), filters, neighborhoodIds);
-
-      const totalsMap: Record<number, number> = {};
-      filteredTrees.forEach((tree: any) => {
-        totalsMap[tree.idNeighborhood] = (totalsMap[tree.idNeighborhood] || 0) + 1;
-      });
-      const totals = Object.entries(totalsMap).map(([id, count]) => ({
-        idNeighborhood: Number(id),
-        treeQtyFiltered: count,
-      }));
-
-      setTrees(filteredTrees);
-      setFilteredTotals(totals);
-      setActiveFilters(filters);
+      const filteredTrees = await getFilteredTrees(Number(idProject), filters);
+      if (request === lastRequest.current) setMatchingTrees(filteredTrees);
     } catch (error) {
-      console.error("Error al filtrar árboles:", error);
+      if (request !== lastRequest.current) return;
+      toaster.create({
+        title: apiErrorMessage(error, "No se pudieron aplicar los filtros. Intente nuevamente."),
+        type: "error",
+      });
     } finally {
-      setLoading(false);
+      if (request === lastRequest.current) setFiltering(false);
     }
   };
 
   return {
-    trees,
-    loading,
+    trees: matchingTrees ?? allTrees,
+    hasActiveFilters: matchingTrees !== null,
+    loading: loadingAll || filtering,
     applyFilters,
-    activeFilters,
-    filteredTotals,
   };
 };

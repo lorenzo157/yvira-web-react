@@ -1,109 +1,80 @@
-import { FC, useRef, useEffect, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { Grid, GridItem } from "@chakra-ui/react";
 import { useParams } from "react-router-dom";
-import { MapRef } from "../types/Map";
+import { Project } from "../types/Project";
 import { MapComponent } from "../components/Map/MapComponent";
 import MapFilters from "../components/MapFilters/MapFilters";
 import Charts from "../components/Charts/Charts";
-import { useFetchTrees } from "../hooks/useFetchTrees";
-import { Neighborhood } from "../types/Neighborhood";
-import { getNeighborhoodDataForMaps } from "../services/ProjectService";
-import { Coordinate } from "../types/Location/Coordinate";
-import { LatLngTuple } from "leaflet";
 import CenteredText from "../components/CenteredText/CenteredText";
-import { useData } from "../context/dataContext";
+import { getMapCenter } from "../helpers/getMapCenter";
+import { useFetchTrees } from "../hooks/useFetchTrees";
+import { useProjectNeighborhoods } from "../hooks/useProjectNeighborhoods";
+import { getProjectById } from "../services/ProjectService";
 
 const CityLayout: FC = () => {
-  const mapRef = useRef<MapRef>(null);
   const { idProject } = useParams<{ idProject: string }>();
-  const [isLoadingCoordinates, setIsLoadingCoordinates] = useState<boolean>(true);
-  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
-  const [mapCenter, setMapCenter] = useState<LatLngTuple>();
-  const { setNeighborhoods: setContextNeighborhoods, setTrees: setContextTrees } = useData();
-  const { trees, applyFilters } = useFetchTrees(idProject);
+  const [project, setProject] = useState<Project>();
+  const { neighborhoods, loading: isLoadingNeighborhoods } = useProjectNeighborhoods(idProject);
+  const {
+    trees,
+    hasActiveFilters,
+    loading: isLoadingTrees,
+    applyFilters,
+  } = useFetchTrees(idProject);
 
-  const calcularCentroCoordenadas = (
-    neighborhoods: Neighborhood[],
-    fallback: LatLngTuple = [-34.6989, -64.7597],
-  ): LatLngTuple => {
-    const coords = neighborhoods
-      .flatMap((n) => n.coordinates)
-      .filter((c) => typeof c.latitude === "number" && typeof c.longitude === "number");
-    if (coords.length === 0) return fallback;
-    const sum = coords.reduce(
-      (acc, c) => ({ lat: acc.lat + c.latitude, lng: acc.lng + c.longitude }),
-      { lat: 0, lng: 0 },
-    );
-    return [sum.lat / coords.length, sum.lng / coords.length];
-  };
+  // Without neighborhoods the map is centered on the trees, so it has to wait for them
+  const hasNeighborhoods = neighborhoods.length > 0;
+  const isMapReady =
+    !isLoadingNeighborhoods && (hasNeighborhoods || hasActiveFilters || !isLoadingTrees);
 
   useEffect(() => {
-    setContextTrees(trees);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trees]);
-
-  useEffect(() => {
-    const loadNeighborhoodData = async () => {
-      if (!idProject) return;
-      setIsLoadingCoordinates(true);
-      try {
-        const response = await getNeighborhoodDataForMaps(Number(idProject));
-        if (Array.isArray(response)) {
-          const formattedNeighborhoods: Neighborhood[] = response.map((neighborhood: any) => ({
-            idNeighborhood: neighborhood.idNeighborhood,
-            neighborhoodName: neighborhood.neighborhoodName,
-            coordinates: neighborhood.coordinates.map((coord: Coordinate) => ({
-              latitude: Number(coord.latitude),
-              longitude: Number(coord.longitude),
-            })),
-            color: neighborhood.color || undefined,
-            additionalInfo: neighborhood.additionalInfo,
-            filterInfo: neighborhood.filterInfo || undefined,
-          }));
-          setNeighborhoods(formattedNeighborhoods);
-          setContextNeighborhoods(formattedNeighborhoods);
-          setMapCenter(calcularCentroCoordenadas(formattedNeighborhoods));
-        } else {
-          setNeighborhoods([]);
-        }
-      } catch (error) {
-        console.error("Error fetching neighborhood data for maps:", error);
-        setNeighborhoods([]);
-      } finally {
-        setIsLoadingCoordinates(false);
-      }
-    };
-    loadNeighborhoodData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!idProject) return;
+    getProjectById(Number(idProject))
+      .then(setProject)
+      .catch(() => {});
   }, [idProject]);
 
   return (
-    <Grid h="100vh" bgColor="#EFF2F9" templateColumns="3fr 2fr" overflow="hidden">
+    <Grid
+      h={{ base: "auto", lg: "100vh" }}
+      bgColor="#EFF2F9"
+      templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 3fr) minmax(0, 2fr)" }}
+      overflow={{ base: "visible", lg: "hidden" }}
+    >
       {/* Left: Map */}
-      <GridItem h="100%" p={4}>
-        {isLoadingCoordinates ? (
-          <CenteredText text="Cargando información del barrio..." />
-        ) : (
+      <GridItem h={{ base: "60vh", lg: "100%" }} p={4}>
+        {isMapReady ? (
           <MapComponent
             trees={trees}
-            center={mapCenter}
+            center={getMapCenter(
+              hasNeighborhoods ? neighborhoods.flatMap((n) => n.coordinates) : trees,
+            )}
             showTrees={true}
             neighborhoods={neighborhoods}
             showPopup={true}
-            selectableNeighborhoods={true}
-            mapRef={mapRef}
           />
+        ) : (
+          <CenteredText text="Cargando mapa..." />
         )}
       </GridItem>
 
       {/* Right: Filters + Report (scrollable) */}
-      <GridItem h="100%" overflowY="auto" display="flex" flexDir="column" gap={4} p={4}>
-        <MapFilters
-          idProject={Number(idProject)}
-          map={mapRef.current ?? undefined}
-          onApplyFilters={applyFilters}
+      <GridItem
+        h={{ base: "auto", lg: "100%" }}
+        overflowY={{ base: "visible", lg: "auto" }}
+        display="flex"
+        flexDir="column"
+        gap={4}
+        p={4}
+      >
+        <MapFilters idProject={Number(idProject)} onApplyFilters={applyFilters} />
+        <Charts
+          project={project}
+          trees={trees}
+          neighborhoods={neighborhoods}
+          hasActiveFilters={hasActiveFilters}
+          isLoading={isLoadingNeighborhoods || isLoadingTrees}
         />
-        <Charts trees={trees} neighborhoods={neighborhoods} />
       </GridItem>
     </Grid>
   );

@@ -6,6 +6,7 @@ import { FaUserAlt } from "react-icons/fa";
 import { Pages } from "../types/Pages";
 import { toaster } from "../utils/toaster";
 
+// Not in use: it has no route in App.tsx until the API is able to send the email
 const PasswordReset = () => {
   const { passwordReset } = useAuth();
   const navigate = useNavigate();

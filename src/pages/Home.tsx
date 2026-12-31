@@ -5,22 +5,18 @@ import { useNavigate } from "react-router-dom";
 import "./Style.css";
 import { Box, Badge, Button, Text, Flex, Heading, Input, Stack } from "@chakra-ui/react";
 import ConfirmModal from "../components/ConfirmModal/ConfirmModal";
+import { useAuth } from "../context/authContext";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
+import { formatDay } from "../utils/formatDay";
 import { toaster } from "../utils/toaster";
-
-const formatDate = (dateString: string): string => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("es-AR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-};
 
 const Home: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = user?.roleName === "administrador";
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<number | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "individual" | "muestreo">(
@@ -56,44 +52,6 @@ const Home: React.FC = () => {
     navigate(`/assignusers/${idProject}`);
   };
 
-  // En Home, modificar la navegación para pasar el nombre del proyecto
-  const handleNavigateByProjectType = (
-    projectType: string,
-    idProject: number,
-    idUnitWork?: number,
-  ) => {
-    const selectedProject = projects.find((project) => project.idProject === idProject);
-    if (selectedProject) {
-      const projectName = selectedProject.projectName;
-      if (projectType === "individual") {
-        if (!projectName) {
-          toaster.create({
-            title: "Error",
-            description: `No se encontró el proyecto para el ID ${idProject}`,
-            type: "error",
-            duration: 5000,
-          });
-        }
-        navigate(`/treelist/${idProject}/0`, {
-          state: {
-            idUnitWork,
-            projectName,
-            projectDescription: selectedProject.projectDescription,
-            startDate: selectedProject.startDate,
-            endDate: selectedProject.endDate,
-            projectType: selectedProject.projectType,
-            provinceName: selectedProject.provinceName,
-            cityName: selectedProject.cityName,
-          },
-        });
-      } else {
-        navigate(`/unitworks/${idProject}`, {
-          state: { idProject, projectName },
-        });
-      }
-    }
-  };
-
   const handleDelete = async (idProject: number) => {
     try {
       await deleteProjectById(idProject);
@@ -101,8 +59,10 @@ const Home: React.FC = () => {
         prevProjects.filter((project) => project.idProject !== idProject),
       );
     } catch (error) {
-      setError("Error al eliminar el proyecto.");
-      console.error("Error al eliminar el proyecto:", error);
+      toaster.create({
+        title: apiErrorMessage(error, "No se pudo eliminar el proyecto. Intente nuevamente."),
+        type: "error",
+      });
     }
   };
 
@@ -181,15 +141,20 @@ const Home: React.FC = () => {
             <Button {...actionBtnStyle} onClick={() => navigate("/formproject")}>
               Crear Proyecto
             </Button>
-            <Button {...actionBtnStyle} onClick={() => navigate("/listusers")}>
-              Listar Usuarios
-            </Button>
-            <Button {...actionBtnStyle} onClick={() => navigate("/manageneighborhood")}>
-              Gestionar Barrios
-            </Button>
-            <Button {...actionBtnStyle} onClick={() => navigate("/register")}>
-              Registrar Usuario
-            </Button>
+            {/* La API solo se lo permite a los administradores */}
+            {isAdmin && (
+              <>
+                <Button {...actionBtnStyle} onClick={() => navigate("/listusers")}>
+                  Listar Usuarios
+                </Button>
+                <Button {...actionBtnStyle} onClick={() => navigate("/manageneighborhood")}>
+                  Gestionar Barrios
+                </Button>
+                <Button {...actionBtnStyle} onClick={() => navigate("/register")}>
+                  Registrar Usuario
+                </Button>
+              </>
+            )}
           </Flex>
         </Box>
 
@@ -199,7 +164,7 @@ const Home: React.FC = () => {
           </Text>
         )}
         {error && <Text color="red.500">{error}</Text>}
-        {!loading && projects.length === 0 && (
+        {!loading && !error && projects.length === 0 && (
           <Text fontFamily="Raleway" color="gray.500" textAlign="center">
             No hay proyectos asignados para este usuario.
           </Text>
@@ -216,6 +181,7 @@ const Home: React.FC = () => {
                 fontFamily="Raleway"
                 bg="white"
                 w="320px"
+                maxW="100%"
                 borderRadius="md"
                 borderColor="gray.300"
                 _focus={{ borderColor: "teal.400", boxShadow: "0 0 0 1px teal" }}
@@ -291,10 +257,10 @@ const Home: React.FC = () => {
                       </Box>
                       <Flex direction="column" align="flex-end" gap={1}>
                         <Text fontSize="sm" color="gray.600">
-                          <strong>Inicio:</strong> {formatDate(project.startDate)}
+                          <strong>Inicio:</strong> {formatDay(project.startDate)}
                         </Text>
                         <Text fontSize="sm" color="gray.600">
-                          <strong>Fin:</strong> {formatDate(project.endDate)}
+                          <strong>Fin:</strong> {formatDay(project.endDate)}
                         </Text>
                       </Flex>
                     </Flex>
@@ -336,7 +302,12 @@ const Home: React.FC = () => {
                           <Button
                             {...cardBtnStyle}
                             onClick={() =>
-                              handleNavigateByProjectType(project.projectType, project.idProject)
+                              navigate(`/unitworks/${project.idProject}`, {
+                                state: {
+                                  idProject: project.idProject,
+                                  projectName: project.projectName,
+                                },
+                              })
                             }
                           >
                             Unidades de Trabajo

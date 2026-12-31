@@ -1,7 +1,6 @@
 import React, { ChangeEvent, useEffect, useState } from "react";
 import {
   FieldRoot,
-  FieldLabel,
   Flex,
   Input,
   Button,
@@ -15,7 +14,9 @@ import {
   NativeSelectRoot,
   NativeSelectField,
 } from "@chakra-ui/react";
+import FormLabel from "../components/FormLabel/FormLabel";
 import { toaster } from "../utils/toaster";
+import { apiErrorMessage } from "../utils/apiErrorMessage";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -30,9 +31,6 @@ import { Province } from "../types/Location/Province";
 import { Role } from "../types/Role";
 import { City } from "../types/Location/City";
 import { User } from "../types/User";
-
-// Chakra UI v3: FieldLabel children type is missing in TS definitions — use cast.
-const FL = FieldLabel as any;
 
 const Register = () => {
   const navigate = useNavigate();
@@ -176,6 +174,7 @@ const Register = () => {
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (user.password !== passwordRepeat) {
+      toaster.create({ title: "Las contraseñas no coinciden", type: "error" });
       return;
     }
     try {
@@ -218,6 +217,7 @@ const Register = () => {
           roleName: "",
           heightMeters: undefined,
         });
+        setPasswordRepeat("");
         setRole(null);
         setProvince(null);
         setCity(null);
@@ -225,6 +225,12 @@ const Register = () => {
       setIsLoading(false);
     } catch (error: any) {
       console.error(error);
+      toaster.create({
+        title: "No se guardó el usuario",
+        description: apiErrorMessage(error, "Hubo un error. Intente nuevamente."),
+        type: "error",
+        duration: 8000,
+      });
       setIsLoading(false);
     }
   };
@@ -270,7 +276,7 @@ const Register = () => {
             <Box px={4} py={3}>
               <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
                 <FieldRoot required>
-                  <FL>Nombre</FL>
+                  <FormLabel>Nombre</FormLabel>
                   <Input
                     id="firstName"
                     name="firstName"
@@ -279,7 +285,7 @@ const Register = () => {
                   />
                 </FieldRoot>
                 <FieldRoot required>
-                  <FL>Apellido</FL>
+                  <FormLabel>Apellido</FormLabel>
                   <Input
                     id="lastName"
                     name="lastName"
@@ -288,7 +294,7 @@ const Register = () => {
                   />
                 </FieldRoot>
                 <FieldRoot>
-                  <FL>Dirección</FL>
+                  <FormLabel>Dirección</FormLabel>
                   <Input
                     id="address"
                     name="address"
@@ -297,7 +303,7 @@ const Register = () => {
                   />
                 </FieldRoot>
                 <FieldRoot>
-                  <FL>Teléfono</FL>
+                  <FormLabel>Teléfono</FormLabel>
                   <Input
                     id="phoneNumber"
                     name="phoneNumber"
@@ -306,7 +312,7 @@ const Register = () => {
                   />
                 </FieldRoot>
                 <FieldRoot required>
-                  <FL>Email</FL>
+                  <FormLabel>Email</FormLabel>
                   <Input
                     id="email"
                     name="email"
@@ -316,7 +322,7 @@ const Register = () => {
                   />
                 </FieldRoot>
                 <FieldRoot required>
-                  <FL>Altura (metros)</FL>
+                  <FormLabel>Altura (metros)</FormLabel>
                   <Input
                     id="heightMeters"
                     name="heightMeters"
@@ -347,13 +353,13 @@ const Register = () => {
           >
             <Box bg="teal.400" px={4} py={2}>
               <Text fontWeight="semibold" fontSize="sm" color="white">
-                Contraseña
+                {idUser ? "Contraseña (dejar vacía para no cambiarla)" : "Contraseña"}
               </Text>
             </Box>
             <Box px={4} py={3}>
               <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
                 <FieldRoot required={!idUser}>
-                  <FL>Contraseña</FL>
+                  <FormLabel>Contraseña</FormLabel>
                   <Box position="relative">
                     <Input
                       type={showPassword ? "text" : "password"}
@@ -362,6 +368,7 @@ const Register = () => {
                       value={user.password || ""}
                       onChange={handleChange}
                       autoComplete="new-password"
+                      placeholder="Al menos 6 caracteres"
                       pr="3rem"
                     />
                     <Box
@@ -377,7 +384,7 @@ const Register = () => {
                   </Box>
                 </FieldRoot>
                 <FieldRoot required={!idUser}>
-                  <FL>Repetir contraseña</FL>
+                  <FormLabel>Repetir contraseña</FormLabel>
                   <Box position="relative">
                     <Input
                       type={showPasswordRepeat ? "text" : "password"}
@@ -385,6 +392,7 @@ const Register = () => {
                       name="passwordRepeat"
                       value={passwordRepeat}
                       onChange={handlePasswordRepeatChange}
+                      autoComplete="new-password"
                       pr="3rem"
                     />
                     <Box
@@ -420,7 +428,7 @@ const Register = () => {
             <Box px={4} py={3}>
               <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
                 <FieldRoot required>
-                  <FL>Provincia</FL>
+                  <FormLabel>Provincia</FormLabel>
                   <NativeSelectRoot>
                     <NativeSelectField
                       value={province?.value || ""}
@@ -442,8 +450,8 @@ const Register = () => {
                     </NativeSelectField>
                   </NativeSelectRoot>
                 </FieldRoot>
-                <FieldRoot>
-                  <FL>Ciudad</FL>
+                <FieldRoot required>
+                  <FormLabel>Ciudad</FormLabel>
                   <NativeSelectRoot disabled={!province}>
                     <NativeSelectField
                       value={city?.value || ""}
@@ -482,7 +490,7 @@ const Register = () => {
             </Box>
             <Box px={4} py={3}>
               <FieldRoot required>
-                <FL>Rol</FL>
+                <FormLabel>Rol</FormLabel>
                 {idUser ? (
                   <Input value={role?.label || ""} readOnly bg="gray.50" color="gray.600" />
                 ) : (
@@ -507,6 +515,10 @@ const Register = () => {
               </FieldRoot>
             </Box>
           </Box>
+
+          <Text fontSize="sm" color="gray.500" textAlign="center">
+            Complete los campos marcados con *
+          </Text>
 
           {/* Botones */}
           <Flex justify="center" wrap="wrap" gap={3} pb={2}>

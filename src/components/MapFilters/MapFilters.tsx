@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Flex, Text, Box, Button, HStack } from "@chakra-ui/react";
 import TreeSpinner from "../TreeSpinner/TreeSpinner";
-import { MapRef } from "../../types/Map";
 import { FilterLabels } from "../../types/Project";
 import { getAllFiltersByUnitWork } from "../../services/TreeService";
 
@@ -9,9 +8,7 @@ interface MapFiltersProps {
   disabled?: boolean;
   idProject: number;
   idUnitWork?: number;
-  map?: MapRef;
   onApplyFilters: (filters: Record<string, string[]>) => void;
-  onShowFilteredTotals?: (value: boolean) => void;
 }
 
 const MapFilters: React.FC<MapFiltersProps> = ({
@@ -19,7 +16,6 @@ const MapFilters: React.FC<MapFiltersProps> = ({
   idProject,
   idUnitWork,
   onApplyFilters,
-  onShowFilteredTotals,
 }) => {
   const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -94,13 +90,11 @@ const MapFilters: React.FC<MapFiltersProps> = ({
       {} as Record<string, string[]>,
     );
     onApplyFilters(validFilters);
-    onShowFilteredTotals?.(true);
   };
 
   const handleReset = () => {
     setSelectedFilters({});
     onApplyFilters({});
-    onShowFilteredTotals?.(false);
   };
 
   const activeFilterCount = Object.values(selectedFilters).filter((v) => v.length > 0).length;
@@ -131,7 +125,7 @@ const MapFilters: React.FC<MapFiltersProps> = ({
               py={0.5}
               rounded="full"
             >
-              {activeFilterCount} activos
+              {activeFilterCount} {activeFilterCount === 1 ? "activo" : "activos"}
             </Box>
           )}
         </Flex>

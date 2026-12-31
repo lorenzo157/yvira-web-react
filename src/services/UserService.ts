@@ -3,12 +3,8 @@ import { CreateNeighborhoodDto } from "../types/Neighborhood";
 import { User } from "../types/User";
 
 export const getUserById = async (idUser: number) => {
-  try {
-    const response = await api.get(`/user/${idUser}`);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
+  const response = await api.get(`/user/${idUser}`);
+  return response.data;
 };
 
 export const searchUsers = async (q: string | number): Promise<User[]> => {
@@ -22,29 +18,17 @@ export const searchUsers = async (q: string | number): Promise<User[]> => {
 };
 
 export const updateUser = async (idUser: number, userData: Partial<User>) => {
-  try {
-    const response = await api.patch(`/user/${idUser}`, userData);
-    return response.data;
-  } catch (error) {
-    throw new Error("Error al actualizar el usuario");
-  }
+  const response = await api.patch(`/user/${idUser}`, userData);
+  return response.data;
 };
 
 export const updateProfile = async (idUser: number, userData: Partial<User>) => {
-  try {
-    const response = await api.patch(`/user/${idUser}/profile`, userData);
-    return response.data;
-  } catch (error) {
-    throw new Error("Error al actualizar el perfil");
-  }
+  const response = await api.patch(`/user/${idUser}/profile`, userData);
+  return response.data;
 };
 
 export const deleteUser = async (idUser: number) => {
-  try {
-    await api.delete(`/user/${idUser}`);
-  } catch (error) {
-    throw new Error("Error al eliminar el usuario");
-  }
+  await api.delete(`/user/${idUser}`);
 };
 
 export const getAllUsers = async () => {
@@ -52,7 +36,7 @@ export const getAllUsers = async () => {
     const response = await api.get(`/user`);
     return response.data;
   } catch (error) {
-    console.error("Error al obetener los usuarios:", error);
+    console.error("Error al obtener los usuarios:", error);
     throw error;
   }
 };
@@ -124,24 +108,4 @@ export const deleteNeighborhood = async (idNeighborhood: number): Promise<void> 
     console.error("Error al eliminar el barrio:", error);
     throw error;
   }
-};
-
-export const getNeighborhoodsByCity = async (provinceName: string, cityName: string) => {
-  try {
-    const response = await api.get(`/user/get-neighborhoods-by-city/${provinceName}/${cityName}`);
-    return response.data;
-  } catch (error) {
-    console.error("Error al obtener barrios por ciudad:", error);
-    throw error;
-  }
-};
-
-export const getNeighborhood = async (
-  provinceName: string,
-  cityName: string,
-  neighborhoodName: string,
-) => {
-  const url = `/user/get-neighborhood/${provinceName}/${cityName}/${neighborhoodName}`;
-  const response = await api.get(url);
-  return response.data;
 };

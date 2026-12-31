@@ -1,4 +1,4 @@
-import React, { FC } from "react";
+import React, { FC, memo } from "react";
 import { Popup, CircleMarker } from "react-leaflet";
 import { Flex, Text } from "@chakra-ui/react";
 import { LeafletMouseEvent } from "leaflet";
@@ -7,15 +7,11 @@ import { MarkerRadius, TreeColor } from "../../types/Map";
 
 interface Props {
   tree: Tree;
-  onClick?: () => void;
+  onSelect?: (tree: Tree) => void;
   isSelected?: boolean; // <- Recibido desde el componente padre
 }
 
-const TreeMarker: FC<Props> = ({ tree, onClick, isSelected }) => {
-  const handleOnClickMarker = (e: LeafletMouseEvent) => {
-    onClick?.(); // Llama al handler externo, que puede actualizar selectedTree
-  };
-
+const TreeMarker: FC<Props> = ({ tree, onSelect, isSelected }) => {
   const handleOnMouseOverMarker = (e: LeafletMouseEvent) => {
     e.target.openPopup();
   };
@@ -41,7 +37,7 @@ const TreeMarker: FC<Props> = ({ tree, onClick, isSelected }) => {
         fillOpacity: 1,
       }}
       eventHandlers={{
-        click: handleOnClickMarker,
+        click: () => onSelect?.(tree),
         mouseover: handleOnMouseOverMarker,
         mouseout: handleOnMouseOutMarker,
       }}
@@ -49,7 +45,7 @@ const TreeMarker: FC<Props> = ({ tree, onClick, isSelected }) => {
       <Popup closeOnClick={true} autoClose={false} closeButton={false}>
         <Flex flexDirection="column">
           <Text fontSize="xl" fontWeight="bold" p={0} m={0}>
-            {`Arbol ID: ${tree.idTree}`}
+            {`Árbol ID: ${tree.idTree}`}
           </Text>
         </Flex>
       </Popup>
@@ -57,4 +53,5 @@ const TreeMarker: FC<Props> = ({ tree, onClick, isSelected }) => {
   );
 };
 
-export default TreeMarker;
+// Selecting a tree only draws again the two that change, and not all of them
+export default memo(TreeMarker);

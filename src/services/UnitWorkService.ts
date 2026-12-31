@@ -1,18 +1,5 @@
 import api from "../api/axiosInstance";
 
-export const fetchNeighborhood = async (idProject: number, idUnitWork: number) => {
-  try {
-    const response = await api.get(`/project/${idProject}/unitwork/${idUnitWork}`);
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al obtener la unidad de trabajo para el proyecto:",
-      error.response?.data || error.message,
-    );
-    throw error;
-  }
-};
-
 export const getUnitWorkByIdProject = async (idProject: number) => {
   try {
     const response = await api.get(`/project/${idProject}/unitwork/${0}`);
@@ -89,7 +76,7 @@ export const createCampaign = async (
 export const getQtyOfTreesInPopulation = async (idProject: number, idUnitWork: number) => {
   try {
     const response = await api.get(
-      `/project/${idProject}/unitwork/${idUnitWork}/tree-qty-of-project`,
+      `/project/${idProject}/unitwork/${idUnitWork}/qty-trees-in-population`,
     );
     return response.data;
   } catch (error: any) {
@@ -144,7 +131,7 @@ export const getMeanOfTreesInBlockByNeighborhood = async (
     // Mostrar el código de estado de la respuesta, si está disponible
     if (error.response) {
       console.error(
-        "Error al obtener la media de árboles en la cuadra por barrio:",
+        "Error al obtener la media de árboles en la manzana por barrio:",
         error.response.status,
       );
     } else if (error.request) {

@@ -1,10 +1,13 @@
 import { FC, useState } from "react";
 import { Box, Text, Image, Stack, Flex } from "@chakra-ui/react";
 import { Tree } from "../types/Tree";
+import { riskWithLevel } from "../utils/riskLevel";
+
+// The number saved with these two defects is the thickness of healthy wood (t), not a perimeter
+const DEFECTS_WITH_T = ["pudricion de madera en tronco", "cavidades en tronco"];
 
 interface Props {
   tree: Tree;
-  isInListPage?: boolean;
 }
 
 // Mirrors mobile's InfoRow
@@ -115,7 +118,7 @@ const TreeDetails: FC<Props> = ({ tree }) => {
         </Flex>
       )}
 
-      <InfoRow label="Nivel de riesgo:" value={tree.risk ?? "N/A"} />
+      <InfoRow label="Nivel de riesgo:" value={riskWithLevel(tree.risk)} />
       <InfoRow
         label="Fecha de relevo:"
         value={tree.datetime ? new Date(tree.datetime).toLocaleDateString("es-AR") : "N/A"}
@@ -136,7 +139,7 @@ const TreeDetails: FC<Props> = ({ tree }) => {
       <InfoRow label="Latitud:" value={tree.latitude} />
       <InfoRow label="Longitud:" value={tree.longitude} />
       {tree.treesInTheBlock != null && (
-        <InfoRow label="Árboles en la cuadra:" value={tree.treesInTheBlock} />
+        <InfoRow label="Árboles en la manzana:" value={tree.treesInTheBlock} />
       )}
 
       {/* Características */}
@@ -157,7 +160,7 @@ const TreeDetails: FC<Props> = ({ tree }) => {
           />
           <InfoRow label="Altura:" value={tree.height != null ? `${tree.height} m` : "N/A"} />
           <InfoRow label="Inclinación:" value={tree.incline != null ? `${tree.incline}°` : "N/A"} />
-          <InfoRow label="DCH:" value={tree.dch ?? "N/A"} />
+          <InfoRow label="DCH:" value={tree.dch != null ? `${tree.dch} m` : "N/A"} />
           <InfoRow label="Valor del árbol:" value={tree.treeValue ?? "N/A"} />
           <ListItems label="Enfermedades:" items={tree.diseasesNames} />
           <ListItems label="Plagas:" items={tree.pestsNames} />
@@ -218,7 +221,9 @@ const TreeDetails: FC<Props> = ({ tree }) => {
                           <Text color="gray.400" fontSize="xs">
                             {key === "rama"
                               ? `Ramas afectadas: ${defect.branches}`
-                              : `Perímetro afectado: ${defect.branches}cm`}
+                              : DEFECTS_WITH_T.includes(defect.defectName)
+                                ? `Valor de t medido: ${defect.branches} cm`
+                                : `Perímetro afectado: ${defect.branches} cm`}
                           </Text>
                         )}
                       </Box>

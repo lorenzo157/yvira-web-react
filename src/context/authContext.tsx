@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, FC } from "react";
+import React, { createContext, useContext, useState, FC } from "react";
 import api from "../api/axiosInstance";
 
 type User = {
@@ -10,24 +10,31 @@ type User = {
 
 type AuthContextType = {
   user?: User;
-  signup: (email: string, password: string) => Promise<any>;
   login: (email: string, password: string) => Promise<User>;
+  /** Pending: the API can't send the email yet, so the page (PasswordReset.tsx) has no route */
   passwordReset: (email: string) => void;
   logout: () => Promise<void>;
   loading: boolean;
-  userCity?: any;
 };
 
 const AuthContext = createContext<Partial<AuthContextType>>({});
 
 export const useAuth = () => useContext(AuthContext);
 
+const getSavedUser = (): User | undefined => {
+  try {
+    return JSON.parse(localStorage.getItem("user") ?? "") || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 type AuthProviderProps = {
   children: React.ReactNode;
 };
 
 export const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<User | undefined>();
+  const [user, setUser] = useState<User | undefined>(getSavedUser);
   const [loading, setLoading] = useState<boolean>(false);
 
   const login = async (email: string, password: string): Promise<User> => {
@@ -64,13 +71,6 @@ export const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     setUser(undefined);
     localStorage.removeItem("user");
   };
-
-  useEffect(() => {
-    const savedUser = localStorage.getItem("user");
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-  }, []);
 
   return (
     <AuthContext.Provider value={{ user, login, logout, loading }}>{children}</AuthContext.Provider>
